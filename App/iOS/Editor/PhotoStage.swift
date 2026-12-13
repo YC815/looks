@@ -64,7 +64,7 @@ struct PhotoStage: View {
                     guard let i = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
                     look.masks[i] = new
                 }
-            } onEnd: { session.endEditing() }
+            } onEnd: { session.endEditing() } onBegin: { session.editingChanged(true) }
         }
     }
 
@@ -116,6 +116,7 @@ struct PhotoStage: View {
         if dragsTool {
             let band = session.activeLook.mixer.bands[session.mixerBand.rawValue]
             mixerBase = (band.hue, band.saturation)
+            session.editingChanged(true)
             session.pulseArea(hold: .milliseconds(1200))
             return
         }

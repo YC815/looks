@@ -27,6 +27,35 @@ final class EditCoreTests: XCTestCase {
         XCTAssertEqual(s.state.look.basic.exposure, 0.5, accuracy: 1e-9)
     }
 
+    /// 回歸：獨立測試發現一次慢速拖曳（中途停超過 0.8 秒）被切成很多步。
+    func testSlowDragWithPausesIsOneUndoStep() {
+        let s = session()
+        var t = Date()
+        s.now = { t }
+        s.editingChanged(true)
+        for v in stride(from: 0.1, through: 0.5, by: 0.1) {
+            t = t.addingTimeInterval(2)
+            s.editLook("x") { $0.basic.exposure = v }
+        }
+        s.editingChanged(false)
+        XCTAssertEqual(s.history.undoStack.count, 1)
+        s.undo()
+        XCTAssertEqual(s.state.look.basic.exposure, 0)
+        XCTAssertFalse(s.history.canUndo)
+    }
+
+    /// 沒有按著控制項（鍵盤、無障礙調整）時，停頓超過 0.8 秒仍是新的一步。
+    func testPausedEditsWithoutGestureStaySeparate() {
+        let s = session()
+        var t = Date()
+        s.now = { t }
+        for v in [0.1, 0.2] {
+            t = t.addingTimeInterval(2)
+            s.editLook("x") { $0.basic.exposure = v }
+        }
+        XCTAssertEqual(s.history.undoStack.count, 2)
+    }
+
     func testUndoDepthAtLeast50() {
         let s = session()
         for i in 1...60 { s.edit { $0.look.basic.contrast = Double(i) / 100 }; s.endEditing() }

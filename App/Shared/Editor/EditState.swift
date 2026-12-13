@@ -184,6 +184,8 @@ struct UndoHistory<State> {
     private(set) var redoStack: [State] = []
     private var lastKey: String?
     private var lastTime = Date.distantPast
+    /// 手指（或滑鼠）正按著控制項：同一個 key 不論停多久都併成一步。
+    private(set) var gestureOpen = false
     var limit = 100
     var coalesceWindow: TimeInterval = 0.8
 
@@ -194,7 +196,7 @@ struct UndoHistory<State> {
     @discardableResult
     mutating func record(before: State, key: String?, now: Date = Date()) -> Bool {
         defer { lastKey = key; lastTime = now }
-        if let key, key == lastKey, now.timeIntervalSince(lastTime) < coalesceWindow {
+        if let key, key == lastKey, gestureOpen || now.timeIntervalSince(lastTime) < coalesceWindow {
             lastTime = now
             return false
         }
@@ -204,12 +206,16 @@ struct UndoHistory<State> {
         return true
     }
 
-    mutating func endCoalescing() { lastKey = nil }
+    /// 拖曳開始：到 `endCoalescing` 之前，同 key 的改動都算同一步（慢速、停頓的拖曳也不會被切開）。
+    mutating func beginGesture() { gestureOpen = true }
+
+    mutating func endCoalescing() { lastKey = nil; gestureOpen = false }
 
     mutating func undo(current: State) -> State? {
         guard let prev = undoStack.popLast() else { return nil }
         redoStack.append(current)
         lastKey = nil
+        gestureOpen = false
         return prev
     }
 
@@ -217,8 +223,9 @@ struct UndoHistory<State> {
         guard let next = redoStack.popLast() else { return nil }
         undoStack.append(current)
         lastKey = nil
+        gestureOpen = false
         return next
     }
 
-    mutating func reset() { undoStack = []; redoStack = []; lastKey = nil }
+    mutating func reset() { undoStack = []; redoStack = []; lastKey = nil; gestureOpen = false }
 }

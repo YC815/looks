@@ -200,6 +200,11 @@ final class EditSession {
 
     func endEditing() { history.endCoalescing() }
 
+    /// 控制項的拖曳開始（true）與結束（false）。一次拖曳是一個復原步驟。
+    func editingChanged(_ on: Bool) {
+        if on { history.beginGesture() } else { history.endCoalescing() }
+    }
+
     func undo() {
         guard let prev = history.undo(current: state) else { return }
         state = prev

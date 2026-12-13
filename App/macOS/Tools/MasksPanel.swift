@@ -123,7 +123,7 @@ struct MasksPanel: View {
                 }),
             range: range, label: .name(name), title: "\(Self.names[kind] ?? "")\(name)",
             gradient: gradient, format: format,
-            onEditingChanged: { if !$0 { session.endEditing() } })
+            onEditingChanged: session.editingChanged)
     }
 
     private func sizeSlider(_ i: Int) -> some View {
@@ -139,6 +139,6 @@ struct MasksPanel: View {
                     session.pulseArea(hold: .milliseconds(1000))
                 }),
             range: 5...100, label: .name("大小"), title: "放射大小",
-            onEditingChanged: { if !$0 { session.endEditing() } })
+            onEditingChanged: session.editingChanged)
     }
 }

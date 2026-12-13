@@ -132,7 +132,7 @@ struct MasksTool: View {
                     }),
                 range: range, title: "\(Self.names[kind] ?? "")\(full ?? name)", gradient: gradient, format: format,
                 resetTo: neutral * scale,
-                onEditingChanged: { if !$0 { session.endEditing() } }))
+                onEditingChanged: session.editingChanged))
         }
     }
 
@@ -150,7 +150,7 @@ struct MasksTool: View {
                         session.pulseArea(hold: .milliseconds(1000))
                     }),
                 range: 5...100, title: "放射大小", resetTo: 35,
-                onEditingChanged: { if !$0 { session.endEditing() } }))
+                onEditingChanged: session.editingChanged))
         }
     }
 }

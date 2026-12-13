@@ -7,7 +7,8 @@ struct CurvesTool: View {
 
     var body: some View {
         CurveEditor(curves: session.bindLook(\.curves, key: "curves"),
-                    histograms: session.preview.histogram, probeX: session.probeX, layout: .wide)
+                    histograms: session.preview.histogram, probeX: session.probeX, layout: .wide,
+                    onEditingChanged: session.editingChanged)
             .accessibilityIdentifier("panel.curves")
     }
 }

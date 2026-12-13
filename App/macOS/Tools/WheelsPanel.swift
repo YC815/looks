@@ -20,7 +20,8 @@ struct WheelsPanel: View {
                        amount: Binding(get: { session.activeLook[keyPath: path].amount },
                                        set: { v in session.editLook("wheel.\(zone)") { $0[keyPath: path].amount = v }; session.pulseArea() }),
                        title: Self.names[zone],
-                       samples: session.preview.wheelSamples[zone])
+                       samples: session.preview.wheelSamples[zone],
+                       onEditingChanged: session.editingChanged)
                 .frame(height: 220)
                 .padding(.horizontal, 24)
                 .onChange(of: session.activeLook[keyPath: path].hue) { _, _ in session.pulseArea() }

@@ -18,7 +18,8 @@ struct WheelsTool: View {
                        amount: Binding(get: { session.activeLook[keyPath: path].amount },
                                        set: { v in session.editLook("wheel.\(zone)") { $0[keyPath: path].amount = v }; session.pulseArea() }),
                        title: Self.names[zone],
-                       samples: session.preview.wheelSamples[zone])
+                       samples: session.preview.wheelSamples[zone],
+                       onEditingChanged: session.editingChanged)
                 .frame(width: 132, height: 132)
                 .onChange(of: session.activeLook[keyPath: path].hue) { _, _ in session.pulseArea() }
             VStack(spacing: 4) {

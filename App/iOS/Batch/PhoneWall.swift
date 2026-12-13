@@ -41,7 +41,7 @@ struct PhoneWall: View {
             if let g = s.groupIndex {
                 LooksSlider(value: session.groupStrengthBinding(g), range: 0...100,
                             title: "\(s.title)強度", format: { "\(Int($0))%" }, resetTo: 100, showsValue: false,
-                            onEditingChanged: { if !$0 { session.endEditing() } })
+                            onEditingChanged: session.editingChanged)
             }
             Spacer(minLength: 0)
         }

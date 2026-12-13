@@ -68,7 +68,7 @@ struct SinglePhotoStage: View {
                     guard let i = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
                     look.masks[i] = new
                 }
-            } onEnd: { session.endEditing() }
+            } onEnd: { session.endEditing() } onBegin: { session.editingChanged(true) }
             .padding(10)
         }
     }

@@ -94,7 +94,7 @@ struct PanelSlider: View {
                 if pulse { session.pulseArea() }
             }),
             range: range, title: title ?? name, safeRange: safe, gradient: gradient, format: format,
-            onEditingChanged: { editing = $0; if !$0 { session.endEditing() } })
+            onEditingChanged: { editing = $0; session.editingChanged($0) })
     }
 }
 
