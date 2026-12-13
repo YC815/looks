@@ -62,6 +62,8 @@ public struct PhotoAnalyzer: Sendable {
         var diagnostics = backlight.info
         diagnostics["lightSpread"] = SceneAnalysis.lightSpread(thumb, stats, tuning: tuning) ?? -1
         diagnostics["warmFraction"] = sunsetEvidence(stats)
+        diagnostics["nightScore"] = night
+        diagnostics["sunsetScore"] = sunset
         return PhotoAnalysis(correction: correction, masks: makeMasks(raw, thumb, extent: image.extent),
                              features: features, diagnostics: diagnostics)
     }
@@ -81,7 +83,10 @@ public struct PhotoAnalyzer: Sendable {
         guard let cast = SceneAnalysis.estimateCast(t, s, rect: full, tuning: tuning),
               cast.fraction >= tuning.minNeutralFraction else { return Balance() }
         let normal = lerp(tuning.warmthCorrectionNormal, tuning.warmthCorrectionSunset, sunset)
-        let warmth = lerp(normal, tuning.warmthCorrectionNight, night)
+        // 暖色像素占大宗（青苔牆、枯草）時，「近中性」的像素多半是內容色而不是色偏，藍黃軸少修。
+        let (lo, hi) = (tuning.contentWarmFraction.lowerBound, tuning.contentWarmFraction.upperBound)
+        let content = lerp(1, tuning.contentWarmthKeep, (SceneAnalysis.warmFraction(s) - lo) / (hi - lo))
+        let warmth = lerp(normal, tuning.warmthCorrectionNight, night) * content
         return Balance(temperature: clamp(cast.temperature * warmth, 0.35),
                        tint: clamp(cast.tint * tuning.tintCorrection, 0.25),
                        illuminant: -cast.temperature)

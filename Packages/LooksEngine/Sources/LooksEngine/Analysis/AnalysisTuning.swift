@@ -29,6 +29,9 @@ public struct AnalysisTuning: Sendable {
     public var neutralChroma: Float = 0.06
     public var neutralRefineRadius: Float = 0.03
     public var neutralLightnessRange: ClosedRange<Float> = 0.35...0.92
+    /// 暖色像素佔比落在此範圍內，藍黃軸修正量由 100% 線性降到 `contentWarmthKeep`。
+    public var contentWarmFraction = 0.25...0.45
+    public var contentWarmthKeep = 0.4
     /// 近中性像素佔比低於此值就不修白平衡。
     public var minNeutralFraction = 0.03
 
@@ -88,9 +91,9 @@ public struct AnalysisTuning: Sendable {
 
     // MARK: 批次
     public var groupTimeGap: TimeInterval = 20 * 60
-    /// 特徵距離 = √(Σ wᵢ·(Δᵢ/sᵢ)² / Σ wᵢ)。順序：L均、a均、b均、L標準差、a標準差、b標準差、色溫、中位亮度、夜景分數。
-    public var featureScales: [Double] = [0.15, 0.04, 0.04, 0.08, 0.03, 0.03, 0.3, 0.2, 0.25]
-    public var featureWeights: [Double] = [1, 1, 1, 0.5, 0.5, 0.5, 0.5, 1, 4]
+    /// 特徵距離 = √(Σ wᵢ·(Δᵢ/sᵢ)² / Σ wᵢ)。順序：L均、a均、b均、L標準差、a標準差、b標準差、色溫、中位亮度、夜景分數、夕陽分數。
+    public var featureScales: [Double] = [0.15, 0.04, 0.04, 0.08, 0.03, 0.03, 0.3, 0.2, 0.25, 0.3]
+    public var featureWeights: [Double] = [1, 1, 1, 0.5, 0.5, 0.5, 0.5, 1, 4, 3]
     /// 相鄰兩張距離超過此值就切開。
     public var groupCutDistance = 1.5
     /// 兩組重心距離低於此值就合併（再不夠就一路合併到組數上限）。

@@ -23,7 +23,7 @@ public struct PhotoFeatures: Sendable, Equatable {
 
     /// 距離用的向量，順序同 `AnalysisTuning.featureWeights`。
     public var vector: [Double] {
-        oklabMean + oklabStd + [estimatedTemperature, medianLuma, nightScore]
+        oklabMean + oklabStd + [estimatedTemperature, medianLuma, nightScore, sunsetScore]
     }
 }
 

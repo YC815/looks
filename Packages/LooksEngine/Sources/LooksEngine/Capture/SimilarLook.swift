@@ -11,7 +11,11 @@ public enum SimilarLook {
         /// 亮度（曲線、黑點）轉移比例。
         public var lumaTransfer = 0.5
         /// 色彩（色環、混色器、飽和度）轉移比例。
-        public var colorTransfer = 0.8
+        public var colorTransfer = 0.6
+        /// 色環 amount 與整體飽和度的上限。參考圖的主色（紅背景、藍調街景）會讓統計滿格，
+        /// 搬到一般照片上就過頭（膚色變橘），所以不讓單一旋鈕走到底。
+        public var maxGradingAmount = 0.5
+        public var maxSaturation = 0.5
         public var maxSide = 256
 
         // 中性基準
@@ -57,7 +61,7 @@ public enum SimilarLook {
 
         let globalChroma = lab.reduce(Float(0)) { $0 + chroma($1) } / Float(lab.count)
         let globalRatio = globalChroma / t.baselineChroma
-        look.basic.saturation = clamp(Double(globalRatio - 1) * t.colorTransfer, -1, 1)
+        look.basic.saturation = clamp(Double(globalRatio - 1) * t.colorTransfer, -t.maxSaturation, t.maxSaturation)
         look.mixer = mixer(lab, globalRatio: globalRatio, t)
         return look
     }
@@ -95,7 +99,7 @@ public enum SimilarLook {
             var hue = Double(atan2f(d.y, d.x)) * 180 / .pi
             if hue < 0 { hue += 360 }
             wheel.hue = hue
-            wheel.amount = clamp(Double(length / t.gradingFullScale), 0, 1)
+            wheel.amount = clamp(Double(length / t.gradingFullScale), 0, t.maxGradingAmount)
             return wheel
         }
         g.shadows = wheels[0]
