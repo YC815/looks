@@ -21,7 +21,7 @@ struct MixerPanel: View {
         @Bindable var s = session
         VStack(spacing: 6) {
             BandPicker(selection: Binding(get: { s.mixerBand }, set: { s.mixerBand = $0; s.pulseArea(hold: .milliseconds(1200)) }),
-                       modified: modified)
+                       modified: modified, hover: session.hoverBand)
             let prev = ColorBand(rawValue: (band.rawValue + 7) % 8)!.color
             let next = ColorBand(rawValue: (band.rawValue + 1) % 8)!.color
             slider(\.hue, "色相", gradient: [prev, band.color, next])

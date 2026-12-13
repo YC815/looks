@@ -24,6 +24,10 @@ struct EditorView: View {
         .navigationSubtitle(session.isBatch ? "\(session.photos.count) 張" : "")
         .toolbar { EditorToolbar(session: session) }
         .modifier(KeyMonitor { handleKey($0) })
+        .dropDestination(for: URL.self) { urls, _ in
+            model.addToSession(urls: urls)
+            return true
+        }
         .task { session.scheduleRender() }
     }
 

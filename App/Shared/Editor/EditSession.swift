@@ -37,6 +37,8 @@ final class EditSession {
     var wheelZone = 1
     var maskKind: MaskKind = .subject
     var probeX: Double?
+    /// 游標下的色帶（混色工具開著時）。
+    var hoverBand: ColorBand?
     var basicPage = 0
 
     let library: LookLibrary
@@ -324,6 +326,17 @@ final class EditSession {
     func clearDelta(_ ids: Set<UUID>) {
         edit { s in for id in ids { s.deltas[id] = nil } }
         endEditing()
+    }
+
+    /// 加照片進這一批。已有的不重複加；分組重算，其餘（校正、Look、單張例外）保留。
+    func addPhotos(_ urls: [URL]) {
+        let known = Set(photos.map(\.url))
+        let fresh = urls.filter { !known.contains($0) }.map { PhotoEntry(url: $0) }
+        guard !fresh.isEmpty else { return }
+        photos.append(contentsOf: fresh)
+        replaceState { $0.groups = [] }
+        analysisTask = nil
+        startAnalysis()
     }
 
     func removePhotos(_ ids: Set<UUID>) {

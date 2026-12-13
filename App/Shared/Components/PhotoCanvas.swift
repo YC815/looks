@@ -11,6 +11,7 @@ struct PhotoCanvas: View {
     var onHoldBegan: (_ fingers: Int) -> Void = { _ in }
     var onHoldEnded: (_ fingers: Int) -> Void = { _ in }
     var onHoldDrag: (CGSize) -> Void = { _ in }
+    var onHover: (CGPoint?) -> Void = { _ in }
 
     @State private var state: PhotoCanvasState
     @State private var splitStart: Double?
@@ -20,6 +21,7 @@ struct PhotoCanvas: View {
          onHoldBegan: @escaping (Int) -> Void = { _ in },
          onHoldEnded: @escaping (Int) -> Void = { _ in },
          onHoldDrag: @escaping (CGSize) -> Void = { _ in },
+         onHover: @escaping (CGPoint?) -> Void = { _ in },
          canvasState: PhotoCanvasState? = nil) {
         self._state = State(initialValue: canvasState ?? PhotoCanvasState())
         self.image = image
@@ -30,6 +32,7 @@ struct PhotoCanvas: View {
         self.onHoldBegan = onHoldBegan
         self.onHoldEnded = onHoldEnded
         self.onHoldDrag = onHoldDrag
+        self.onHover = onHover
     }
 
     var body: some View {
@@ -64,6 +67,7 @@ struct PhotoCanvas: View {
         state.onHoldBegan = onHoldBegan
         state.onHoldEnded = onHoldEnded
         state.onHoldDrag = onHoldDrag
+        state.onHover = onHover
     }
 
     private func content(fit: CGRect) -> some View {

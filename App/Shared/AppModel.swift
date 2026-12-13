@@ -47,6 +47,14 @@ final class AppModel {
 
     // MARK: 開啟與關閉
 
+    /// 編輯中再拿到照片：加進目前這一批，不開新的把手上的工作蓋掉。
+    func addToSession(urls: [URL]) {
+        guard let s = session else { open(urls: urls); return }
+        let looks = urls.filter { $0.pathExtension.lowercased() == LookFile.fileExtension }
+        if !looks.isEmpty { importLooks(looks) }
+        s.addPhotos(PhotoLoader.expand(urls.filter { !looks.contains($0) }))
+    }
+
     func open(urls: [URL], applying options: LaunchOptions? = nil) {
         let looks = urls.filter { $0.pathExtension.lowercased() == LookFile.fileExtension }
         if !looks.isEmpty { importLooks(looks) }

@@ -40,6 +40,7 @@ struct SinglePhotoStage: View {
                         onHoldBegan: { holdBegan($0) },
                         onHoldEnded: { _ in holdEnded() },
                         onHoldDrag: { holdDragged($0) },
+                        onHover: { hovered($0) },
                         canvasState: session.canvasState)
                 .padding(10)
         } else {
@@ -92,6 +93,21 @@ struct SinglePhotoStage: View {
     }
 
     // MARK: 互動
+
+    /// 游標移動：混色顯示游標下是哪個色帶，曲線顯示游標下的亮度，不必點。
+    private func hovered(_ p: CGPoint?) {
+        var band: ColorBand?
+        var probe: Double?
+        if session.step == .look, let p, let image = preview.image, let s = ColorSampling.sample(image, at: p) {
+            switch session.tool {
+            case .mixer: band = s.chroma > 0.02 ? ColorBand(rawValue: s.band) : nil
+            case .curves: probe = s.lightness
+            default: break
+            }
+        }
+        if session.hoverBand != band { session.hoverBand = band }
+        if session.tool == .curves, session.probeX != probe { session.probeX = probe }
+    }
 
     private func tapped(_ p: CGPoint) {
         guard let image = preview.image, let s = ColorSampling.sample(image, at: p) else { return }

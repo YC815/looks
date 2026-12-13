@@ -109,6 +109,17 @@ struct CanvasInput: NSViewRepresentable {
 
         private func point(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
 
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero,
+                                           options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                           owner: self))
+        }
+
+        override func mouseMoved(with e: NSEvent) { state.hover(at: point(e)) }
+        override func mouseExited(with e: NSEvent) { state.hover(at: nil) }
+
         override func mouseDown(with e: NSEvent) {
             downPoint = point(e); lastDrag = downPoint; moved = false; holding = false
             holdFingers = e.modifierFlags.contains(.option) ? 2 : 1
