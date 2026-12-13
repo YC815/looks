@@ -16,6 +16,8 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 1100, minHeight: 700)
+        .onOpenURL { model.open(urls: [$0]) }
+        .alert("讀不懂這個檔", isPresented: $model.importFailed) { Button("好") {} }
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .lookDetail(let id): LookDetailView(lookID: id)

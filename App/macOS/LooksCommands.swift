@@ -16,6 +16,9 @@ struct LooksCommands: Commands {
                 if !urls.isEmpty { model.open(urls: urls) }
             }
             .keyboardShortcut("o", modifiers: .command)
+            Button("匯入 Look…") {
+                if let url = FilePicker.open(types: [.lookFile]) { model.importLooks([url]) }
+            }
             Button("存檔") { model.startExport() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model.session == nil)

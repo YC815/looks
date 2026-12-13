@@ -68,9 +68,10 @@ struct LookInspector: View {
         }
     }
 
+    /// 格狀排列：七顆以上也全部看得到，不必橫向捲。Look 很多時才在格內捲動。
     private var thumbRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 62, maximum: 70), spacing: 8, alignment: .top)], spacing: 6) {
                 LookThumbnail(image: session.preview.lookThumbs[PreviewState.noLookKey], name: "無",
                               selected: session.state.lookSourceID == nil && !session.lookModified, showsName: true, size: 58,
                               action: { session.applyLook(nil) })
@@ -78,6 +79,8 @@ struct LookInspector: View {
             }
             .padding(.vertical, 2)
         }
+        .frame(maxHeight: 200)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func tile(_ item: LookItem) -> some View {

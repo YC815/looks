@@ -48,6 +48,11 @@ targets:
       path: App/macOS/Info.plist
       properties:
         CFBundleDisplayName: Looks
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Looks Look
+            CFBundleTypeRole: Editor
+            CFBundleTypeExtensions: [look]
+            LSHandlerRank: Owner
   Looks-macOSTests:
     type: bundle.unit-test
     platform: macOS

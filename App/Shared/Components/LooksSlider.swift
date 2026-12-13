@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// 左側標籤：圖示或短名稱。
 enum SliderLabel: Equatable {
@@ -107,8 +110,17 @@ struct LooksSlider: View {
 
     private var resetValue: Double { resetTo ?? (range.contains(0) ? 0 : range.lowerBound) }
 
+    /// Mac 預設不畫焦點環（啟動時第一根滑桿自動拿到焦點，會像被選中）；開了「全鍵盤操作」才畫。
+    private var showsFocusRing: Bool {
+        #if os(macOS)
+        NSApplication.shared.isFullKeyboardAccessEnabled
+        #else
+        true
+        #endif
+    }
+
     @ViewBuilder private func focusRing(x: CGFloat, height: CGFloat) -> some View {
-        if focused {
+        if focused && showsFocusRing {
             Circle().stroke(Tokens.Palette.textSecondary, lineWidth: 1.5)
                 .frame(width: Tokens.Size.thumb + 8, height: Tokens.Size.thumb + 8)
                 .position(x: x, y: height / 2)

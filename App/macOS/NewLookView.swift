@@ -243,11 +243,9 @@ struct NewLookView: View {
         }
     }
 
-    static func color(_ lab: SIMD3<Float>) -> Color {
-        let c = Double((lab.y * lab.y + lab.z * lab.z).squareRoot())
-        var h = Double(atan2(lab.z, lab.y)) * 180 / .pi
-        if h < 0 { h += 360 }
-        return Oklch.color(l: Double(lab.x), c: c, hDegrees: h)
+    /// 色塊的值是 Display P3 編碼的 RGB（引擎擬合用的空間），不是 Lab。
+    static func color(_ rgb: SIMD3<Float>) -> Color {
+        Color(.displayP3, red: Double(rgb.x), green: Double(rgb.y), blue: Double(rgb.z))
     }
 
     // MARK: 色卡往返
