@@ -9,6 +9,12 @@ private func chromaDeltaE(of gains: (r: Double, g: Double, b: Double), on gray: 
     return Double((o.a * o.a + o.b * o.b).squareRoot()) * 100
 }
 
+/// 測試用的色偏：以對數增益表示（temperature = ln(gR/gB)，tint = ln(√(gR·gB)/gG)）。
+private func castGains(temperature: Double, tint: Double) -> (r: Double, g: Double, b: Double) {
+    let a = tint / 3
+    return (exp(temperature / 2 + a), exp(-2 * a), exp(-temperature / 2 + a))
+}
+
 private func appliedGains(_ c: Correction) -> (r: Double, g: Double, b: Double) {
     Correction.channelGains(temperature: c.whiteBalance.value.temperature, tint: c.whiteBalance.value.tint)
 }
@@ -16,7 +22,7 @@ private func appliedGains(_ c: Correction) -> (r: Double, g: Double, b: Double) 
 // B1：±洋紅、±綠 的色偏校正後，中性灰色差 ≤ 3。
 @Test(arguments: [0.3, -0.3, 0.4, -0.4])
 func tintCastIsCorrected(tint: Double) {
-    let cast = Correction.channelGains(temperature: 0, tint: tint)
+    let cast = castGains(temperature: 0, tint: tint)
     let image = Synthetic.gray(gains: cast)
     let analysis = PhotoAnalyzer(tuning: .standard, maskProvider: FixedMaskProvider())
         .analyze(image, metadata: dayMetadata)
@@ -31,13 +37,13 @@ func tintCastIsCorrected(tint: Double) {
 
 // 藍↔黃軸只修一部分：夜景修得比白天少。
 @Test func warmthCorrectionIsPartialAndSceneDependent() {
-    let cast = Correction.channelGains(temperature: 0.2, tint: 0)
+    let cast = castGains(temperature: 0.2, tint: 0)
     let image = Synthetic.gray(gains: cast)
     let provider = FixedMaskProvider()
     let day = PhotoAnalyzer(tuning: .standard, maskProvider: provider).analyze(image, metadata: dayMetadata)
     let night = PhotoAnalyzer(tuning: .standard, maskProvider: provider).analyze(image, metadata: nightMetadata)
     #expect(day.correction.whiteBalance.value.temperature < 0)
-    #expect(abs(day.correction.whiteBalance.value.temperature) < 0.2)
+    #expect(abs(day.correction.whiteBalance.value.temperature) < 0.2 * 1.81)
     #expect(abs(day.correction.whiteBalance.value.temperature) > abs(night.correction.whiteBalance.value.temperature))
 }
 
@@ -88,8 +94,8 @@ func tintCastIsCorrected(tint: Double) {
 }
 
 @Test func mixedLightIsFlaggedWhenBlocksDisagree() {
-    let warm = Correction.channelGains(temperature: 0.3, tint: 0)
-    let cool = Correction.channelGains(temperature: -0.3, tint: 0)
+    let warm = castGains(temperature: 0.3, tint: 0)
+    let cool = castGains(temperature: -0.3, tint: 0)
     let image = Synthetic.image { x, y in
         let g = x < Synthetic.width / 2 ? warm : cool
         let v = 0.1 + 0.3 * Float(y) / Float(Synthetic.height)

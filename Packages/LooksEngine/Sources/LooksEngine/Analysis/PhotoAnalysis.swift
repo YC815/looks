@@ -36,11 +36,10 @@ public struct PhotoAnalysis: Sendable {
 }
 
 extension Correction {
-    /// 白平衡的通道增益（線性光）。三者的對數和為 0，所以不改變亮度。
-    /// temperature = ln(gR/gB)；tint = ln(√(gR·gB)/gG)，正值往洋紅。
+    /// 白平衡的通道增益（線性光），與 Pipeline 實際套用的完全相同。
     public static func channelGains(temperature: Double, tint: Double) -> (r: Double, g: Double, b: Double) {
-        let a = tint / 3
-        return (exp(temperature / 2 + a), exp(-2 * a), exp(-temperature / 2 + a))
+        let g = PipelineColor.whiteBalanceGains(temperature: Float(temperature), tint: Float(tint))
+        return (Double(g.x), Double(g.y), Double(g.z))
     }
 
     /// 曝光 EV 的線性倍率。
@@ -54,5 +53,22 @@ extension Correction {
 
     public func needsReview(_ tuning: AnalysisTuning = .standard) -> Bool {
         confidence < tuning.reviewConfidence
+    }
+}
+
+extension WhiteBalance {
+    // Pipeline：R/B 增益比 = 2^(0.8·temperature)；G ／ √(R·B) = 2^(−0.25·tint)。
+    // Analysis 內部用對數增益：temperature = ln(gR/gB)，tint = ln(√(gR·gB)/gG)。
+    private static let temperaturePerLog = 1 / (0.8 * log(2.0))
+    private static let tintPerLog = 1 / (0.25 * log(2.0))
+
+    /// 由對數增益（Analysis 內部單位）轉成 Pipeline 單位（1 = 100 mired，正值偏暖；tint 正值偏洋紅）。
+    init(logTemperature: Double, logTint: Double) {
+        self.init(temperature: logTemperature * Self.temperaturePerLog, tint: logTint * Self.tintPerLog)
+    }
+
+    /// 修正量的大小，以對數增益計。
+    var logMagnitude: Double {
+        hypot(temperature / Self.temperaturePerLog, tint / Self.tintPerLog)
     }
 }

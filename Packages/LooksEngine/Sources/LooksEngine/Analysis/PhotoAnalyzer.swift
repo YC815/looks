@@ -32,8 +32,9 @@ public struct PhotoAnalyzer: Sendable {
         var flags = Set<CorrectionFlag>()
 
         let balance = whiteBalance(thumb, stats, night: night, sunset: sunset)
-        correction.whiteBalance.value = WhiteBalance(temperature: balance.temperature, tint: balance.tint)
-        let gains = Correction.channelGains(temperature: balance.temperature, tint: balance.tint)
+        correction.whiteBalance.value = WhiteBalance(logTemperature: balance.temperature, logTint: balance.tint)
+        let gains = Correction.channelGains(temperature: correction.whiteBalance.value.temperature,
+                                            tint: correction.whiteBalance.value.tint)
         let balanced = balancedLuma(thumb, gains)
 
         let region = SceneAnalysis.subjectRegion(raw, thumb, tuning: tuning)
@@ -154,9 +155,8 @@ public struct PhotoAnalyzer: Sendable {
         if let spread = SceneAnalysis.lightSpread(t, s, tuning: tuning), spread > tuning.mixedLightSpread {
             flags.insert(.mixedLight)
         }
-        let wb = correction.whiteBalance.value
         if abs(correction.exposure.value) > tuning.largeExposureEV
-            || hypot(wb.temperature, wb.tint) > tuning.largeWhiteBalance {
+            || correction.whiteBalance.value.logMagnitude > tuning.largeWhiteBalance {
             flags.insert(.largeAdjustment)
         }
         let clipped = (0..<t.count).filter { max(t.rgb[$0 * 3], t.rgb[$0 * 3 + 1], t.rgb[$0 * 3 + 2]) >= 0.97 }.count
