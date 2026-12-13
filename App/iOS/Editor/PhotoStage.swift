@@ -6,6 +6,8 @@ struct PhotoStage: View {
     let session: EditSession
     @State private var split = 0.5
     @State private var mixerBase: (Double, Double)?
+    @State private var pressStart: Date?
+    @State private var wasOn = false
 
     private var preview: PreviewState { session.preview }
     private var inCorrection: Bool { session.step == .correction }
@@ -40,6 +42,7 @@ struct PhotoStage: View {
                 .overlay { maskHandles }
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(alignment: .topLeading) { badges.padding(10).allowsHitTesting(false) }
+                .overlay(alignment: .bottomTrailing) { compareButton.padding(10) }
         } else {
             Group {
                 if session.current?.status == .failed {
@@ -66,6 +69,37 @@ struct PhotoStage: View {
                 }
             } onEnd: { session.endEditing() } onBegin: { session.editingChanged(true) }
         }
+    }
+
+    // MARK: 比較按鈕
+
+    /// 按住＝看比較圖（步驟一：原圖；步驟二：沒套 Look）；快點一下＝固定開著，再點關掉。
+    private var compareButton: some View {
+        let on = session.holdMode != .none
+        return Image(systemName: "eye")
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(on ? Color.black : Tokens.Palette.textPrimary)
+            .frame(width: 44, height: 44)
+            .background(Circle().fill(on ? Tokens.Palette.fill : Color.black.opacity(0.35)))
+            .glassEffect(.regular, in: Circle())
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard pressStart == nil else { return }
+                    pressStart = Date()
+                    wasOn = session.holdMode != .none
+                    session.holdMode = wasOn ? .none : (inCorrection ? .original : .noLook)
+                }
+                .onEnded { _ in
+                    // 長按：放開就回來。快點：維持剛切換的狀態。
+                    if let t = pressStart, Date().timeIntervalSince(t) > 0.3 { session.holdMode = .none }
+                    pressStart = nil
+                })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("比較").accessibilityValue(on ? "開" : "關")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { session.holdMode = on ? .none : (inCorrection ? .original : .noLook) }
+            .accessibilityIdentifier("compare.button")
     }
 
     private var badges: some View {
