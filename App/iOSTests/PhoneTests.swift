@@ -1,4 +1,6 @@
 import XCTest
+import Vision
+import CoreImage
 import LooksEngine
 @testable import Looks_iOS
 
@@ -103,5 +105,43 @@ final class PhoneTests: XCTestCase {
         let model = AppModel(library: LookLibrary(directory: tempDir()), store: SessionStore(url: tempDir().appendingPathComponent("s.json")))
         let url = PhoneFlow.sampleFile(model: model)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    /// 手指離軌道越遠，滑桿越慢；24 點內不變，下限 0.1。
+    func testSliderSensitivityFallsWithVerticalDistance() {
+        XCTAssertEqual(PhoneSlider.sensitivity(dy: 0), 1)
+        XCTAssertEqual(PhoneSlider.sensitivity(dy: -24), 1)
+        XCTAssertEqual(PhoneSlider.sensitivity(dy: -74), 0.5, accuracy: 0.001)
+        XCTAssertEqual(PhoneSlider.sensitivity(dy: 400), 0.1, accuracy: 0.001)
+    }
+
+    /// 診斷：模擬器上 Vision 前景遮罩是否可用。不可用時主體、背景鈕停用是預期行為（真機才有）。
+    func testForegroundMaskAvailabilityOnThisDevice() {
+        let ci = CIImage(color: CIColor(red: 0.5, green: 0.4, blue: 0.3)).cropped(to: CGRect(x: 0, y: 0, width: 256, height: 256))
+        guard let cg = CIContext().createCGImage(ci, from: ci.extent) else { return XCTFail("no image") }
+        let request = VNGenerateForegroundInstanceMaskRequest()
+        do {
+            try VNImageRequestHandler(cgImage: cg).perform([request])
+            print("VISION-FOREGROUND: ok")
+        } catch {
+            print("VISION-FOREGROUND: error \(error)")
+        }
+    }
+
+    /// 27：單張加照片變批次，已調的旋鈕與復原紀錄之外的狀態保留。
+    func testAddingPhotosKeepsEdits() {
+        let lib = LookLibrary(directory: tempDir())
+        let model = AppModel(library: lib, store: SessionStore(url: tempDir().appendingPathComponent("s.json")))
+        let first = EditSession(urls: [URL(fileURLWithPath: "/tmp/a0.jpg")], library: lib)
+        first.setKnob(.strength, 35)
+        first.endEditing()
+        model.session = first
+        PhoneFlow().addPhotos([URL(fileURLWithPath: "/tmp/a1.jpg"), URL(fileURLWithPath: "/tmp/a2.jpg")], model: model)
+        let now = try! XCTUnwrap(model.session)
+        XCTAssertNotEqual(now.id, first.id)
+        XCTAssertEqual(now.photos.count, 3)
+        XCTAssertTrue(now.isBatch)
+        XCTAssertEqual(now.photos.first?.id, first.photos.first?.id)
+        XCTAssertEqual(now.knob(.strength), 35, accuracy: 0.001)
     }
 }

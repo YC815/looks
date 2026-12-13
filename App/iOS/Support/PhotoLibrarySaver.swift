@@ -9,6 +9,8 @@ enum PhotoLibrarySaver {
     enum SaveError: Error { case denied, failed }
 
     static func authorize() async -> Bool {
+        // 除錯與測試用：`-fakePhotosDenied` 直接當作權限被拒。
+        if ProcessInfo.processInfo.arguments.contains("-fakePhotosDenied") { return false }
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         switch status {
         case .authorized, .limited: return true

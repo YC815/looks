@@ -18,6 +18,8 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
+        .background(Tokens.Palette.background.ignoresSafeArea())
+        .looksDarkSurface()
         .animation(Tokens.Motion.fade, value: model.session?.id)
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
@@ -42,6 +44,10 @@ struct RootView: View {
                 case "save": model.sheet = .saveLook
                 default: break
                 }
+            }
+            if let i = args.firstIndex(of: "-lookIndex"), args.indices.contains(i + 1), let n = Int(args[i + 1]),
+               model.library.all.indices.contains(n) {
+                model.session?.applyLook(model.library.all[n])
             }
             let keep = Set(model.unfinished?.photos.map(\.path) ?? [])
                 .union(model.session?.photos.map(\.url.path) ?? [])

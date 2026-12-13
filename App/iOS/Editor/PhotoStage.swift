@@ -12,12 +12,9 @@ struct PhotoStage: View {
     private var inCorrection: Bool { session.step == .correction }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            canvas
-            badges.padding(10).allowsHitTesting(false)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .padding(.horizontal, 8)
+        canvas
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 8)
     }
 
     // MARK: 影像
@@ -40,6 +37,9 @@ struct PhotoStage: View {
                         onHoldEnded: { _ in holdEnded() },
                         onHoldDrag: { holdDragged($0) },
                         canvasState: session.canvasState)
+                .aspectRatio(CGFloat(images.main.width) / CGFloat(max(images.main.height, 1)), contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(alignment: .topLeading) { badges.padding(10).allowsHitTesting(false) }
         } else {
             Group {
                 if session.current?.status == .failed {

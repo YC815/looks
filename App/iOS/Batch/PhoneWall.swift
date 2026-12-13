@@ -4,9 +4,19 @@ import LooksEngine
 /// 縮圖牆：整批同時顯示，跟著 Look 與旋鈕即時變。分段標題上有該組的強度滑桿。
 struct PhoneWall: View {
     let session: EditSession
+    @Environment(PhoneFlow.self) private var flow
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 3)
 
     var body: some View {
+        VStack(spacing: 0) {
+            HStack { AddPhotosButton(session: session); Spacer(); SelectToggle() }.padding(.horizontal, 10).frame(height: 36)
+            grid
+            SelectionBar(session: session)
+        }
+        .onDisappear { flow.selecting = false; flow.picked = [] }
+    }
+
+    private var grid: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
                 ForEach(session.sections) { section in
@@ -29,8 +39,8 @@ struct PhoneWall: View {
             Image(systemName: s.symbol).font(.system(size: 14, weight: .semibold))
             Text("\(s.photos.count)").font(Tokens.Font.value)
             if let g = s.groupIndex {
-                LooksSlider(value: session.groupStrengthBinding(g), range: 0...100, label: .none,
-                            title: "\(s.title)強度", format: { "\(Int($0))%" }, resetTo: 100,
+                PhoneSlider(value: session.groupStrengthBinding(g), range: 0...100,
+                            title: "\(s.title)強度", format: { "\(Int($0))%" }, resetTo: 100, showsValue: false,
                             onEditingChanged: { if !$0 { session.endEditing() } })
             }
             Spacer(minLength: 0)
@@ -44,10 +54,12 @@ struct PhoneWall: View {
     private func cell(_ e: PhotoEntry) -> some View {
         let selected = e.id == session.currentID
         return Button {
+            if flow.selecting { flow.tap(e.id); return }
             session.select(e.id)
             withAnimation(Tokens.Motion.spring) { session.showWall = false }
         } label: {
             PhotoCell(image: session.preview.thumbs[e.id], radius: 8)
+                .overlay(alignment: .bottomTrailing) { PickMark(id: e.id) }
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? Color.white : .clear, lineWidth: 2.5))
                 .overlay(alignment: .topTrailing) {
                     if session.isEdited(e.id) {
@@ -90,10 +102,10 @@ struct PhoneRepStrip: View {
                     if let e = session.entry(id) { cell(e) }
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 2)
         }
-        .frame(height: 58)
+        .scrollClipDisabled()
+        .frame(height: 44)
     }
 
     private func cell(_ e: PhotoEntry) -> some View {
@@ -106,7 +118,7 @@ struct PhoneRepStrip: View {
                     Rectangle().fill(Tokens.Palette.surface)
                 }
             }
-            .frame(width: e.isPortrait ? 42 : 72, height: 54)
+            .frame(width: e.isPortrait ? 34 : 58, height: 44)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? Color.white : Tokens.Palette.hairline, lineWidth: selected ? 2.5 : 1))
             .overlay(alignment: .topTrailing) {

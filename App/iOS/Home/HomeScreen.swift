@@ -44,7 +44,7 @@ struct HomeScreen: View {
         PhotosPicker(selection: $picked, maxSelectionCount: 200, matching: .images, photoLibrary: .shared()) {
             ZStack {
                 RoundedRectangle(cornerRadius: 32, style: .continuous).fill(
-                    LinearGradient(colors: [Color(white: 0.16), Color(white: 0.06)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    LinearGradient(colors: [Color(white: 0.24), Color(white: 0.13)], startPoint: .topLeading, endPoint: .bottomTrailing))
                 VStack(spacing: 14) {
                     Image(systemName: "photo.on.rectangle.angled").font(.system(size: 48, weight: .light))
                     Text("選照片").font(.system(size: 22, weight: .semibold))
@@ -116,6 +116,7 @@ struct UnfinishedCard: View {
     @Environment(AppModel.self) private var model
     @Environment(PhoneFlow.self) private var flow
     @State private var thumb: CGImage?
+    @State private var confirmDiscard = false
 
     var body: some View {
         HStack(spacing: 14) {
@@ -138,7 +139,7 @@ struct UnfinishedCard: View {
             .accessibilityLabel("未完成")
             .accessibilityValue("\(snapshot.photos.count) 張，\(snapshot.step.title)")
             .accessibilityIdentifier("home.unfinished")
-            Button { model.discardUnfinished() } label: {
+            Button { confirmDiscard = true } label: {
                 Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.secondary)
                     .frame(width: 36, height: 36).contentShape(Rectangle())
             }
@@ -147,6 +148,10 @@ struct UnfinishedCard: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.quaternary.opacity(0.5)))
+        .confirmationDialog("捨棄未完成的工作", isPresented: $confirmDiscard, titleVisibility: .hidden) {
+            Button("捨棄", role: .destructive) { model.discardUnfinished() }
+            Button("取消", role: .cancel) {}
+        }
         .task {
             guard let first = snapshot.photos.first else { return }
             let path = first.path

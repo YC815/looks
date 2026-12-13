@@ -11,6 +11,13 @@ final class PhoneFlow {
     var importError: String?
     /// 批次校正時使用者實際點進去看過的照片。
     var seen: Set<UUID> = []
+    /// 批次縮圖的多選模式。
+    var selecting = false
+    var picked: Set<UUID> = []
+    /// 各工具目前選的參數（抽屜只顯示這一根滑桿）。
+    var param: [String: String] = [:]
+
+    func tap(_ id: UUID) { if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }; Haptics.snap() }
 
     func isLookEdit(_ s: EditSession) -> Bool { lookEditSessionID == s.id }
 
@@ -34,6 +41,25 @@ final class PhoneFlow {
             try? data.write(to: url)
         }
         return url
+    }
+
+    /// 在目前的工作階段加照片：快照加上新照片後重建，分組重新算，其餘編輯保留。
+    func addPhotos(_ urls: [URL], model: AppModel) {
+        guard let old = model.session, !urls.isEmpty else { return }
+        var snap = old.snapshot()
+        snap.photos += urls.map { .init(id: UUID(), path: $0.path) }
+        snap.state.groups = []
+        snap.representativeIDs = []
+        old.saveTask?.cancel()
+        let s = EditSession.restore(snap, library: model.library, store: model.store)
+        s.tool = old.tool
+        s.mixerBand = old.mixerBand
+        s.wheelZone = old.wheelZone
+        s.maskKind = old.maskKind
+        model.session = s
+        s.scheduleRender()
+        s.startAnalysis()
+        s.scheduleSave()
     }
 
     /// 存完離開工作階段回首頁，不留「未完成」。
