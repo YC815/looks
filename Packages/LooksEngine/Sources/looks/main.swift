@@ -4,8 +4,14 @@ import LooksEngine
 
 let usage = """
 用法：
-  looks contact-sheet <輸入資料夾> <輸出資料夾>   每張照片輸出「原圖｜渲染後」橫向拼圖 PNG
-  looks --help                                     顯示此說明
+  looks analyze <照片資料夾> <輸出.json>
+  looks contact-sheet <照片資料夾> <輸出資料夾> [--looks <.look 資料夾>] [--cell <每格長邊像素，預設 600>]
+  looks similar <參考圖> <輸出.look>
+  looks hald-identity <輸出.png>
+  looks hald-extract <色卡> <輸出.look>
+  looks pair-fit <前圖> <後圖> <輸出.look>
+  looks render <照片> <.look> <輸出.heic>
+  looks --help
 """
 
 func fail(_ message: String) -> Never {
@@ -13,45 +19,48 @@ func fail(_ message: String) -> Never {
     exit(1)
 }
 
-func contactSheet(input: URL, output: URL) throws {
-    let urls = try ImageLoader.imageURLs(in: input)
-    if urls.isEmpty {
-        print("沒有找到照片（HEIC／JPEG／PNG）：\(input.path)")
-        return
-    }
-    try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-    var look = Look.neutral
-    look.basic.exposure = 0.3
-    let renderer = Renderer()
-    let context = Renderer.makeContext()
-    for url in urls {
-        let original = try ImageLoader.load(url)
-        let rendered = renderer.render(original, correction: .neutral, look: look,
-                                       application: LookApplication(), delta: nil)
-        let origin = original.extent.origin
-        let width = original.extent.width
-        let moved = rendered.transformed(by: CGAffineTransform(
-            translationX: width - origin.x, y: -origin.y))
-        let sheet = moved.composited(over: original.transformed(
-            by: CGAffineTransform(translationX: -origin.x, y: -origin.y)))
-        let cropped = sheet.cropped(to: CGRect(x: 0, y: 0, width: width * 2, height: original.extent.height))
-        let name = url.deletingPathExtension().lastPathComponent + ".png"
-        try ImageExporter.png(cropped, context: context).write(to: output.appendingPathComponent(name))
-        print("已輸出 \(name)")
-    }
+func url(_ path: String) -> URL { URL(fileURLWithPath: path) }
+
+/// 取出 `--name <值>` 並從參數中移除。
+func takeOption(_ name: String, from args: inout [String]) -> String? {
+    guard let flag = args.firstIndex(of: name) else { return nil }
+    guard flag + 1 < args.count else { fail("\(name) 需要一個值\n" + usage) }
+    let value = args[flag + 1]
+    args.removeSubrange(flag...(flag + 1))
+    return value
 }
 
-let args = Array(CommandLine.arguments.dropFirst())
+func parseArguments() -> (args: [String], looks: URL?, cell: Double) {
+    var args = Array(CommandLine.arguments.dropFirst())
+    let looks = takeOption("--looks", from: &args).map(url)
+    let cell = takeOption("--cell", from: &args).flatMap(Double.init) ?? 600
+    return (args, looks, cell)
+}
+
+let (args, looksFolder, cellEdge) = parseArguments()
+
+func run(_ count: Int, _ body: ([String]) throws -> Void) {
+    guard args.count == count + 1 else { fail("參數數量錯誤。\n" + usage) }
+    do { try body(Array(args.dropFirst())) } catch { fail("錯誤：\(error)") }
+}
+
 switch args.first {
 case "--help", "-h", nil:
     print(usage)
+case "analyze":
+    run(2) { try Commands.analyze(folder: url($0[0]), output: url($0[1])) }
 case "contact-sheet":
-    guard args.count == 3 else { fail("參數數量錯誤。\n" + usage) }
-    do {
-        try contactSheet(input: URL(fileURLWithPath: args[1]), output: URL(fileURLWithPath: args[2]))
-    } catch {
-        fail("錯誤：\(error)")
-    }
+    run(2) { try Commands.contactSheet(input: url($0[0]), output: url($0[1]), looks: looksFolder, cellEdge: cellEdge) }
+case "similar":
+    run(2) { try Commands.similar(reference: url($0[0]), output: url($0[1])) }
+case "hald-identity":
+    run(1) { try HaldCLUT.writeIdentityPNG(to: url($0[0])) }
+case "hald-extract":
+    run(2) { try Commands.haldExtract(chart: url($0[0]), output: url($0[1])) }
+case "pair-fit":
+    run(3) { try Commands.pairFit(before: url($0[0]), after: url($0[1]), output: url($0[2])) }
+case "render":
+    run(3) { try Commands.render(photo: url($0[0]), look: url($0[1]), output: url($0[2])) }
 default:
     fail("未知指令：\(args[0])\n" + usage)
 }

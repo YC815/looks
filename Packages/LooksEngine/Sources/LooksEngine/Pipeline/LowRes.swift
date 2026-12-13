@@ -10,7 +10,7 @@ struct LowRes: Sendable {
     var pixels: [SIMD4<Float>]
     var extent: CGRect
 
-    nonisolated(unsafe) static let context: CIContext = Renderer.makeContext()
+    static let context: CIContext = Renderer.makeContext()
     static let maxEdge = 512
 
     /// 把 `image` 縮到長邊不超過 `maxEdge` 後讀成浮點像素。

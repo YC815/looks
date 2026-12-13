@@ -98,3 +98,39 @@ func endToEndTintCastNeutralised(tint: Double) {
     }
     #expect(worst <= 2)
 }
+
+// B5：遮罩比主體大幾個像素（Vision 的遮罩常常如此）時，主體外 2–10 像素的背景不能被提亮（光暈）。
+@Test(arguments: [0, 3, 6])
+func rescueLeavesNoHaloAroundSubject(maskGrowth: Int) {
+    let n = 128
+    let scene = backlitScene(n)
+    let center = (Double(n) / 2, Double(n) * 3 / 5), radius = Double(n) * 0.22
+    var mask = [UInt8](repeating: 0, count: n * n * 4)
+    for y in 0..<n {
+        for x in 0..<n {
+            let d = hypot(Double(x) - center.0, Double(y) - center.1)
+            let v: UInt8 = d < radius + Double(maskGrowth) ? 255 : 0
+            let i = (y * n + x) * 4
+            mask[i] = v; mask[i + 1] = v; mask[i + 2] = v; mask[i + 3] = 255
+        }
+    }
+    let subject = CIImage(bitmapData: Data(mask), bytesPerRow: n * 4, size: CGSize(width: n, height: n),
+                          format: .RGBA8, colorSpace: nil)
+    var correction = Correction.neutral
+    correction.foregroundRescue.value = 1
+    let out = Renderer().render(scene.image, correction: correction, look: .neutral, application: LookApplication(),
+                                delta: nil, masks: MaskSet(subject: subject))
+    let before = floatPixels(scene.image), after = floatPixels(out)
+    var worst: Float = 0
+    for y in (n / 3 + 4)..<n {   // 天空以下
+        for x in 0..<n {
+            let d = hypot(Double(x) - center.0, Double(y) - center.1) - radius
+            guard d >= 2, d <= 10 else { continue }
+            let i = (y * n + x) * 4
+            let b = PipelineColor.luminance(SIMD3(before[i], before[i + 1], before[i + 2]))
+            let a = PipelineColor.luminance(SIMD3(after[i], after[i + 1], after[i + 2]))
+            worst = max(worst, a / b)
+        }
+    }
+    #expect(worst <= 1.05, "最大亮度比 \(worst)")
+}

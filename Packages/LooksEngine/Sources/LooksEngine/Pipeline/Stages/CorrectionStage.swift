@@ -5,8 +5,10 @@ import Foundation
 enum CorrectionStage {
     typealias RGB = PipelineColor.RGB
     /// 目標：主體中位亮度（立方根域，約等於 Oklab L）。
-    static let targetLightness: Float = 0.62
+    static let targetLightness: Float = 0.58
     static let maxEV: Float = 3
+    /// 提亮後最亮不超過目標的這個倍數。
+    static let ceiling: Float = 1.05
     static let minSubjectArea: Float = 0.005
 
     static func rescue(_ image: CIImage, amount: Double, masks: MaskSet, lutSize: Int) -> CIImage {
@@ -34,12 +36,14 @@ enum CorrectionStage {
 
     /// 全遮罩強度下的像素運算：亮度往目標提，到了就停；補一點暖度與飽和度。
     static func rescueOp(ev: Float, amount: Float) -> PixelFunc {
-        let target = targetLightness
+        let target = targetLightness, ceiling = Self.ceiling
         let warm = PipelineColor.whiteBalanceGains(temperature: 0.1 * amount, tint: 0)
         return { c in
             let l = cbrtf(max(PipelineColor.luminance(c), 0))
             let fall = 1 - PipelineColor.smoothstep(target * 0.8, target * 1.25, l)
-            var v = c * exp2f(ev * fall)
+            // 到目標就停：已經不暗的像素（主體裡的亮衣服、穿過輪框看到的天色）不再往上推。
+            let room = 3 * log2f(max(target * ceiling / max(l, 1e-3), 1))
+            var v = c * exp2f(min(ev * fall, room))
             v *= RGB(repeating: 1) + (warm - RGB(repeating: 1)) * fall
             var lab = PipelineColor.toOklab(v)
             let k = 1 + 0.15 * amount * fall

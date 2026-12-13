@@ -27,6 +27,16 @@ public enum ImageExporter {
         return data
     }
 
+    /// 對照圖與預覽用。
+    public static func jpeg(_ image: CIImage, context: CIContext, quality: Double = 0.85) throws -> Data {
+        guard let data = context.jpegRepresentation(
+            of: image, colorSpace: outputColorSpace,
+            options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: quality]) else {
+            throw ExportError.encodingFailed
+        }
+        return data
+    }
+
     public static func writeHEIC(_ image: CIImage, to url: URL, context: CIContext) throws {
         try heic(image, context: context).write(to: url)
     }

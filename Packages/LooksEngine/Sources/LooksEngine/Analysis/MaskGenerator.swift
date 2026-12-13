@@ -25,6 +25,7 @@ struct VisionMaskProvider: MaskProviding {
         let foreground = Self.foreground(handler, w: thumbnail.width, h: thumbnail.height)
         let person = raw.faces.isEmpty ? nil : Self.person(cg, w: thumbnail.width, h: thumbnail.height)
         raw.subject = Self.better(foreground, person, faces: raw.faces, w: thumbnail.width, h: thumbnail.height)
+            .map { MaskRefinement.tighten($0, w: thumbnail.width, h: thumbnail.height) }
         return raw
     }
 
@@ -88,6 +89,39 @@ struct VisionMaskProvider: MaskProviding {
             }
         }
         return out
+    }
+}
+
+/// Vision 的前景遮罩外緣比主體大幾個像素，而且邊緣是軟的。逆光救前景時，多出來的部分會把
+/// 主體旁邊的背景一起提亮（光暈）。這裡二值化後往內縮，讓渲染端引導濾波的 0.5 等高線落在主體邊緣上。
+enum MaskRefinement {
+    /// 縮進的像素數，隨縮圖長邊縮放（512 長邊 → 2 像素）。
+    static func erosionRadius(w: Int, h: Int) -> Int { max(1, max(w, h) / 256) }
+
+    static func tighten(_ mask: [Float], w: Int, h: Int) -> [Float] {
+        let r = erosionRadius(w: w, h: h)
+        let binary = mask.map { $0 >= 0.5 ? Float(1) : 0 }
+        let eroded = erode(binary, w, h, r)
+        return SkyApproximation.boxBlur(eroded, w, h, radius: 1)
+    }
+
+    /// 方形最小值濾波，分成水平與垂直兩趟。
+    static func erode(_ src: [Float], _ w: Int, _ h: Int, _ r: Int) -> [Float] {
+        func pass(_ input: [Float], horizontal: Bool) -> [Float] {
+            var out = input
+            let (lines, count) = horizontal ? (h, w) : (w, h)
+            for line in 0..<lines {
+                for k in 0..<count {
+                    var m: Float = 1
+                    for d in max(0, k - r)...min(count - 1, k + r) {
+                        m = min(m, input[horizontal ? line * w + d : d * w + line])
+                    }
+                    out[horizontal ? line * w + k : k * w + line] = m
+                }
+            }
+            return out
+        }
+        return pass(pass(src, horizontal: true), horizontal: false)
     }
 }
 
