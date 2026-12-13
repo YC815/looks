@@ -28,7 +28,7 @@ struct NewLookSheet: View {
         }
         .padding(20)
         .animation(Tokens.Motion.fade, value: m.mode)
-        .presentationDetents([.large])
+        .presentationDetents([.medium, .large])
         .onChange(of: scratch) { _, items in run(items) { urls in startScratch(urls) } }
         .onChange(of: similarItem) { _, items in
             run(items) { urls in if let u = urls.first { await m.similar(url: u, sample: model.sample) } }

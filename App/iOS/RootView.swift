@@ -19,7 +19,6 @@ struct RootView: View {
             }
         }
         .animation(Tokens.Motion.fade, value: model.session?.id)
-        .environment(flow)
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .lookDetail(let id): LookDetailSheet(lookID: id)
@@ -27,7 +26,7 @@ struct RootView: View {
             case .saveLook: SaveLookSheet()
             }
         }
-        .environment(\.locale, Locale(identifier: "zh-Hant"))
+        .environment(flow)
         .onOpenURL { url in
             if url.pathExtension == LookFile.fileExtension, let item = try? model.library.importFile(url) {
                 model.library.refreshThumbnails(sample: model.sample)
@@ -35,6 +34,15 @@ struct RootView: View {
             }
         }
         .task {
+            let args = ProcessInfo.processInfo.arguments
+            if let i = args.firstIndex(of: "-sheet"), args.indices.contains(i + 1) {
+                switch args[i + 1] {
+                case "new": model.sheet = .newLook
+                case "detail": model.sheet = model.library.all.first.map { .lookDetail($0.id) }
+                case "save": model.sheet = .saveLook
+                default: break
+                }
+            }
             let keep = Set(model.unfinished?.photos.map(\.path) ?? [])
                 .union(model.session?.photos.map(\.url.path) ?? [])
             PhotoImporter.cleanup(keeping: keep)

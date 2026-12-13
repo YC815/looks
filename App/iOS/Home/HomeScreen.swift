@@ -51,7 +51,7 @@ struct HomeScreen: View {
                 }
                 .foregroundStyle(.white)
             }
-            .frame(height: 210)
+            .frame(height: 168)
             .contentShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
         }
         .buttonStyle(.plain)
