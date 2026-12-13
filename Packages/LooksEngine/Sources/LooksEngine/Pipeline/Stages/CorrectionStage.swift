@@ -1,10 +1,93 @@
 import CoreImage
+import Foundation
 
+/// 逆光救前景。白平衡、曝光、黑白點是逐像素運算，已在 RenderPlan 合併成查色表。
 enum CorrectionStage {
-    /// 骨架：只套用曝光；白平衡、黑白點、前景救援尚未實作。
-    static func apply(_ image: CIImage, _ correction: Correction) -> CIImage {
-        let step = correction.exposure
-        guard step.isEnabled, step.value != 0 else { return image }
-        return image.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: step.value])
+    typealias RGB = PipelineColor.RGB
+    /// 目標：主體中位亮度（立方根域，約等於 Oklab L）。
+    static let targetLightness: Float = 0.62
+    static let maxEV: Float = 3
+    static let minSubjectArea: Float = 0.005
+
+    static func rescue(_ image: CIImage, amount: Double, masks: MaskSet, lutSize: Int) -> CIImage {
+        guard let subject = masks.subject else { return image }
+        let low = LowRes.sample(image)
+        let w = low.width, h = low.height
+        let guide = low.pixels.map { cbrtf(max(PipelineColor.luminance(RGB($0.x, $0.y, $0.z)), 0)) }
+        let radius = max(2, max(w, h) / 48)
+        let raw = MaskSampling.field(subject, width: w, height: h)
+        var weight = Filters.guided(guide: guide, src: raw, w, h, radius: radius, eps: 0.0025)
+        let sky = masks.sky.map { MaskSampling.field($0, width: w, height: h) }
+        for i in weight.indices {
+            weight[i] = PipelineColor.clamp01(weight[i]) * (1 - (sky?[i] ?? 0))
+        }
+        let inside = weight.indices.filter { weight[$0] > 0.5 }
+        guard Float(inside.count) / Float(w * h) >= minSubjectArea else { return image }
+        let median = inside.map { guide[$0] }.sorted()[inside.count / 2]
+        guard median < targetLightness else { return image }
+        let need = min(3 * log2f(targetLightness / max(median, 0.02)), maxEV)
+        let strength = Float(min(max(amount, 0), 1))
+        let op = rescueOp(ev: need * strength, amount: strength)
+        let lifted = ColorCubeBaker.apply(image, size: lutSize, op)
+        return MaskSampling.blend(lifted, over: image, alpha: low.alphaImage(weight))
+    }
+
+    /// 全遮罩強度下的像素運算：亮度往目標提，到了就停；補一點暖度與飽和度。
+    static func rescueOp(ev: Float, amount: Float) -> PixelFunc {
+        let target = targetLightness
+        let warm = PipelineColor.whiteBalanceGains(temperature: 0.1 * amount, tint: 0)
+        return { c in
+            let l = cbrtf(max(PipelineColor.luminance(c), 0))
+            let fall = 1 - PipelineColor.smoothstep(target * 0.8, target * 1.25, l)
+            var v = c * exp2f(ev * fall)
+            v *= RGB(repeating: 1) + (warm - RGB(repeating: 1)) * fall
+            var lab = PipelineColor.toOklab(v)
+            let k = 1 + 0.15 * amount * fall
+            lab.y *= k
+            lab.z *= k
+            return PipelineColor.fromOklab(lab)
+        }
+    }
+}
+
+/// 遮罩影像的取樣與合成。
+enum MaskSampling {
+    /// 把遮罩縮放到 w×h 後取第 0 通道（0...1）。
+    static func field(_ mask: CIImage, width w: Int, height h: Int) -> [Float] {
+        let e = mask.extent
+        let t = CGAffineTransform(translationX: -e.minX, y: -e.minY)
+            .concatenating(CGAffineTransform(scaleX: Double(w) / e.width, y: Double(h) / e.height))
+        let bounds = CGRect(x: 0, y: 0, width: w, height: h)
+        var px = [SIMD4<Float>](repeating: .zero, count: w * h)
+        px.withUnsafeMutableBytes {
+            LowRes.context.render(mask.clampedToExtent().transformed(by: t).cropped(to: bounds),
+                                  toBitmap: $0.baseAddress!, rowBytes: w * 16, bounds: bounds,
+                                  format: .RGBAf, colorSpace: nil)
+        }
+        return px.map { PipelineColor.clamp01($0.x) }
+    }
+
+    /// 灰階遮罩 → 涵蓋 `extent` 的 alpha 遮罩。
+    static func alphaMask(from mask: CIImage, extent: CGRect, inverted: Bool = false) -> CIImage {
+        let e = mask.extent
+        let t = CGAffineTransform(translationX: -e.minX, y: -e.minY)
+            .concatenating(CGAffineTransform(scaleX: extent.width / e.width, y: extent.height / e.height))
+            .concatenating(CGAffineTransform(translationX: extent.minX, y: extent.minY))
+        let fitted = mask.clampedToExtent().transformed(by: t).cropped(to: extent)
+        let sign: CGFloat = inverted ? -1 : 1
+        return fitted.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+            "inputGVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+            "inputAVector": CIVector(x: sign, y: 0, z: 0, w: 0),
+            "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: inverted ? 1 : 0),
+        ]).cropped(to: extent)
+    }
+
+    static func blend(_ top: CIImage, over base: CIImage, alpha: CIImage) -> CIImage {
+        top.applyingFilter("CIBlendWithAlphaMask", parameters: [
+            kCIInputBackgroundImageKey: base,
+            kCIInputMaskImageKey: alpha,
+        ])
     }
 }
