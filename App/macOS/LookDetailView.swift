@@ -46,6 +46,7 @@ struct LookDetailView: View {
                 try? model.library.delete(lookID)
                 model.sheet = nil
             }
+            Button("取消", role: .cancel) {}
         }
     }
 

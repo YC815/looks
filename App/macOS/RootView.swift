@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import LooksEngine
 
 struct RootView: View {
@@ -16,13 +17,15 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 1100, minHeight: 700)
+        .looksDarkSurface()
+        .onAppear { NSApp.appearance = NSAppearance(named: .darkAqua) }
         .onOpenURL { model.open(urls: [$0]) }
         .alert("讀不懂這個檔", isPresented: $model.importFailed) { Button("好") {} }
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
-            case .lookDetail(let id): LookDetailView(lookID: id)
-            case .newLook: NewLookView()
-            case .saveLook: SaveLookView()
+            case .lookDetail(let id): LookDetailView(lookID: id).looksDarkSurface()
+            case .newLook: NewLookView().looksDarkSurface()
+            case .saveLook: SaveLookView().looksDarkSurface()
             }
         }
     }

@@ -26,7 +26,12 @@ struct LookInspector: View {
             }
             .scrollIndicators(.hidden)
             .frame(maxHeight: session.tool == nil ? 0 : .infinity)
-            if session.tool == nil { Spacer(minLength: 0) }
+            if session.tool == nil {
+                Spacer(minLength: 0)
+                PrimaryButton(title: "下一步", symbol: "arrow.right") { session.step = .export }
+                    .padding(16)
+                    .accessibilityIdentifier("look.next")
+            }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
     }
@@ -47,12 +52,18 @@ struct LookInspector: View {
 
     private var lookRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(session.library.item(session.state.lookSourceID)?.name ?? "無")
+            HStack(spacing: 8) {
+                Text(session.library.item(session.activeSourceID)?.name ?? "無")
                     .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
                     .accessibilityIdentifier("look.current")
-                if session.lookModified { modifiedMenu }
-                Spacer()
+                if session.lookModified {
+                    Circle().fill(Tokens.Palette.warning).frame(width: 7, height: 7)
+                        .accessibilityLabel("已修改").accessibilityIdentifier("look.modified")
+                }
+                Spacer(minLength: 4)
+                if canSaveLook { saveButton }
+                if session.lookModified { moreMenu }
                 if compact {
                     Button { session.tool = nil } label: {
                         Image(systemName: "square.grid.2x2").frame(width: 28, height: 28)
@@ -68,92 +79,125 @@ struct LookInspector: View {
         }
     }
 
-    /// 格狀排列：七顆以上也全部看得到，不必橫向捲。Look 很多時才在格內捲動。
+    /// 有東西可存：改過的 Look，或是從「無」自己調出來的。
+    private var canSaveLook: Bool { session.lookModified || (session.activeSourceID == nil && !session.activeLook.isIdentity) }
+
+    private var saveButton: some View {
+        Button { model.sheet = .saveLook } label: {
+            Label("存成 Look", systemImage: "plus.square.on.square")
+                .font(Tokens.Font.caption)
+                .foregroundStyle(Color.black)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Capsule().fill(Tokens.Palette.fill))
+        }
+        .buttonStyle(.plain)
+        .help("把目前的調整存成自己的 Look")
+        .accessibilityLabel("存成 Look").accessibilityIdentifier("look.save")
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            if let item = session.library.item(session.activeSourceID), !item.isBuiltin {
+                Button("更新這個 Look") { updateSource(item) }
+            }
+            Button("還原") { revert() }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.system(size: 15))
+                .foregroundStyle(Tokens.Palette.textSecondary).frame(width: 24, height: 24)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("更多").accessibilityIdentifier("look.more")
+    }
+
+    private static let tileSize: CGFloat = 68
+    private static let rowPitch: CGFloat = 93
+
+    /// 格狀排列。三列以內全部看得到；更多時露出半列提示還能捲。
     private var thumbRow: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 62, maximum: 70), spacing: 8, alignment: .top)], spacing: 6) {
+        let rows = Int((Double(session.library.all.count + 1) / 4).rounded(.up))
+        let height = rows <= 3 ? CGFloat(rows) * Self.rowPitch - 6 : 3.45 * Self.rowPitch
+        return ScrollView(.vertical, showsIndicators: false) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: 4), spacing: 6) {
                 LookThumbnail(image: session.preview.lookThumbs[PreviewState.noLookKey], name: "無",
-                              selected: session.state.lookSourceID == nil && !session.lookModified, showsName: true, size: 58,
+                              selected: session.activeSourceID == nil && !session.lookModified, showsName: true, size: Self.tileSize,
                               action: { session.applyLook(nil) })
                 ForEach(session.library.all) { item in tile(item) }
             }
-            .padding(.vertical, 2)
         }
-        .frame(maxHeight: 200)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(height: height)
     }
 
     private func tile(_ item: LookItem) -> some View {
-        let selected = session.state.lookSourceID == item.id
+        let selected = session.activeSourceID == item.id
         let image = selected ? (session.preview.thumbs[session.currentID ?? UUID()] ?? session.preview.lookThumbs[item.id])
             : (session.preview.lookThumbs[item.id] ?? session.library.thumbnail(item.id))
         return LookThumbnail(image: image, name: item.name, selected: selected,
-                             modified: selected && session.lookModified, size: 58) {
+                             modified: selected && session.lookModified, size: Self.tileSize) {
             if selected { model.sheet = .lookDetail(item.id) } else { session.applyLook(item) }
         }
     }
 
-    private var modifiedMenu: some View {
-        Menu {
-            if let item = session.library.item(session.state.lookSourceID), !item.isBuiltin {
-                Button("更新這個 Look") { updateSource(item) }
-            }
-            Button("另存新的 Look…") { model.sheet = .saveLook }
-            Button("還原") { revert() }
-        } label: {
-            Label("已修改", systemImage: "pencil").font(Tokens.Font.caption)
-                .padding(.horizontal, 9).padding(.vertical, 4)
-                .background(Capsule().fill(Color.white.opacity(0.12)))
-        }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .accessibilityIdentifier("look.modified")
-    }
-
     private func updateSource(_ item: LookItem) {
-        var look = session.state.look
+        var look = session.activeLook
         look.id = item.id
         look.name = item.name
         try? session.library.save(look)
-        session.edit { $0.look = look }
+        session.adoptSaved(look)
         session.invalidateLookThumbs()
         model.library.refreshThumbnails(sample: model.sample)
     }
 
     private func revert() {
-        session.applyLook(session.library.item(session.state.lookSourceID))
+        session.applyLook(session.library.item(session.activeSourceID))
     }
 
     // MARK: 旋鈕與對象
 
+    /// 「全部｜這張」：目前這次操作改誰。換張不會偷偷改變它。
     @ViewBuilder private var scopeBar: some View {
         if session.isBatch {
             HStack(spacing: 8) {
-                Button { session.onlyThisPhoto.toggle() } label: {
-                    Label("只改這張", systemImage: "person.crop.square")
-                        .font(Tokens.Font.caption)
-                        .foregroundStyle(session.onlyThisPhoto ? Color.black : Tokens.Palette.textSecondary)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Capsule().fill(session.onlyThisPhoto ? Tokens.Palette.fill : Color.white.opacity(0.1)))
+                HStack(spacing: 0) {
+                    segment(.all, symbol: "square.grid.2x2", title: "全部")
+                    segment(.this, symbol: "photo", title: session.multiSelected ? "已選 \(session.selection.count)" : "這張")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("只改這張")
-                .accessibilityAddTraits(session.onlyThisPhoto ? .isSelected : [])
-                .accessibilityIdentifier("scope.onlyThis")
-                if let ids = session.targetIDs, ids.count > 1 {
-                    Text("\(ids.count) 張").font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.textSecondary)
-                }
+                .padding(2)
+                .background(Capsule().fill(Color.white.opacity(0.1)))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("改動範圍")
                 Spacer()
-                if let id = session.currentID, session.isEdited(id) || (session.targetIDs?.contains { session.isEdited($0) } ?? false) {
-                    Button { session.clearDelta(session.targetIDs ?? [id]) } label: {
-                        Label("清掉差異", systemImage: "xmark.circle").font(Tokens.Font.caption)
+                if session.hasEditedTarget {
+                    Button { session.clearDelta(session.editTargets) } label: {
+                        Label("清除", systemImage: "arrow.uturn.backward.circle").font(Tokens.Font.caption)
                             .foregroundStyle(Tokens.Palette.textSecondary)
+                            .padding(.vertical, 5).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("scope.clear")
+                    .help("清掉這張跟整批的差異")
+                    .accessibilityLabel("清除差異").accessibilityIdentifier("scope.clear")
                 }
             }
-            .frame(height: 26)
+            .frame(height: 30)
         }
+    }
+
+    private func segment(_ mode: EditScopeMode, symbol: String, title: String) -> some View {
+        let on = session.scope == mode
+        return Button {
+            if mode == .all, session.multiSelected { session.selection = Set([session.currentID].compactMap { $0 }) }
+            session.scope = mode
+        } label: {
+            Label(title, systemImage: symbol)
+                .font(Tokens.Font.caption)
+                .foregroundStyle(on ? Color.black : Tokens.Palette.textSecondary)
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background { if on { Capsule().fill(Tokens.Palette.fill) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(mode == .all ? "全部" : "這張")
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(mode == .all ? "scope.all" : "scope.this")
     }
 
     private var knobs: some View {

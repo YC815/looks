@@ -42,14 +42,17 @@ final class ExportJob {
     }
 
     let items: [Item]
+    /// 建立這份工作時的編輯狀態。之後狀態變了，這份成品就不是現在的畫面。
+    let snapshot: EditState?
     private(set) var statuses: [UUID: Status]
     private(set) var isRunning = false
     private(set) var wasCancelled = false
     @ObservationIgnored private var cancel = CancelFlag()
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    init(items: [Item]) {
+    init(items: [Item], snapshot: EditState? = nil) {
         self.items = items
+        self.snapshot = snapshot
         statuses = Dictionary(uniqueKeysWithValues: items.map { ($0.id, .pending) })
     }
 
@@ -115,8 +118,18 @@ extension EditSession {
             ExportJob.Item(id: e.id, source: e.url, output: ExportNaming.outputURL(for: e.url, directory: directory, taken: &taken),
                            params: params(for: e.id, step: .look), masks: e.analysis?.masks ?? .none)
         }
-        return ExportJob(items: items)
+        return ExportJob(items: items, snapshot: state)
     }
+
+    /// 目前的存檔工作；編輯狀態或照片組成已經變了（寫出的跟現在畫面不同）時為 nil。
+    var currentExport: ExportJob? {
+        guard let job = export, let snap = job.snapshot, snap == state,
+              job.items.map(\.id) == readyPhotos.map(\.id) else { return nil }
+        return job
+    }
+
+    /// 有存過，但畫面上的內容之後又改過。
+    var exportIsStale: Bool { export != nil && currentExport == nil }
 
     func beginExport(directory: URL? = nil) {
         let job = makeExportJob(directory: directory)

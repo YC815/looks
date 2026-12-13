@@ -28,7 +28,7 @@ struct ExportOverview: View {
     }
 
     private func cell(_ e: PhotoEntry) -> some View {
-        let status = session.export?.statuses[e.id]
+        let status = session.currentExport?.statuses[e.id]
         return ZStack {
             PhotoThumb(session: session, entry: e)
             if peek == e.id, let small = e.small, let cg = RenderEngine.shared.cgImage(small) {
@@ -65,7 +65,8 @@ struct ExportInspector: View {
     @Environment(AppModel.self) private var model
 
     private var count: Int { session.readyPhotos.count }
-    private var job: ExportJob? { session.export }
+    /// 只認跟現在畫面一致的那一份；改過就當作還沒存。執行中的照常顯示進度。
+    private var job: ExportJob? { session.export?.isRunning == true ? session.export : session.currentExport }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -78,7 +79,7 @@ struct ExportInspector: View {
             .accessibilityLabel("張數").accessibilityValue("\(count)")
             .accessibilityIdentifier("export.count")
             destination
-            if let item = session.library.item(session.state.lookSourceID) {
+            if let item = session.library.item(session.activeSourceID) {
                 Label(item.name, systemImage: "camera.filters").foregroundStyle(Tokens.Palette.textSecondary)
             }
             if session.lookModified {

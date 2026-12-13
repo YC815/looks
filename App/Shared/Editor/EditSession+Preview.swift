@@ -10,7 +10,7 @@ extension EditSession {
     func params(for id: UUID, step s: EditStep? = nil) -> RenderParams {
         let inCorrection = (s ?? step) == .correction
         return RenderParams(correction: correction(id),
-                            look: inCorrection ? .neutral : state.look,
+                            look: inCorrection ? .neutral : state.look(for: id),
                             application: state.application(for: id),
                             delta: inCorrection ? nil : state.deltas[id])
     }

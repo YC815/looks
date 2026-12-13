@@ -25,14 +25,37 @@ enum EditScope: Equatable {
 struct EditState: Codable, Equatable {
     var corrections: [UUID: Correction] = [:]
     var deltas: [UUID: PhotoDelta] = [:]
+    /// 單張的 Look 例外（整個 Look 或個別工具區塊）。
+    var overrides: [UUID: LookOverride] = [:]
     var look: Look = .neutral
     /// `look` 是從 Look 庫的哪一個起手的；nil 表示沒選 Look。
     var lookSourceID: UUID?
     var application = LookApplication()
     var groups: [PhotoGroup] = []
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        corrections = try c.decodeIfPresent([UUID: Correction].self, forKey: .corrections) ?? [:]
+        deltas = try c.decodeIfPresent([UUID: PhotoDelta].self, forKey: .deltas) ?? [:]
+        overrides = try c.decodeIfPresent([UUID: LookOverride].self, forKey: .overrides) ?? [:]
+        look = try c.decodeIfPresent(Look.self, forKey: .look) ?? .neutral
+        lookSourceID = try c.decodeIfPresent(UUID.self, forKey: .lookSourceID)
+        application = try c.decodeIfPresent(LookApplication.self, forKey: .application) ?? LookApplication()
+        groups = try c.decodeIfPresent([PhotoGroup].self, forKey: .groups) ?? []
+    }
 }
 
 extension EditState {
+    /// 這張實際生效的 Look（整批 Look 加上單張例外）。
+    func look(for id: UUID) -> Look { overrides[id]?.resolve(look) ?? look }
+
+    /// 這張的 Look 是從 Look 庫的哪一個起手的。
+    func lookSourceID(for id: UUID) -> UUID? {
+        overrides[id]?.whole != nil ? overrides[id]?.wholeSourceID : lookSourceID
+    }
+
     func groupIndex(of id: UUID) -> Int? { groups.firstIndex { $0.photoIDs.contains(id) } }
 
     func groupScale(of id: UUID) -> Double {
@@ -56,7 +79,8 @@ extension EditState {
                                brightness: min(max(base.brightness + d.brightness, -1), 1))
     }
 
-    func hasDelta(_ id: UUID) -> Bool { !(deltas[id]?.isEmpty ?? true) }
+    /// 這張跟整批有沒有任何差異（旋鈕或 Look）。
+    func hasDelta(_ id: UUID) -> Bool { !(deltas[id]?.isEmpty ?? true) || !(overrides[id]?.isEmpty ?? true) }
 }
 
 extension Look {

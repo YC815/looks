@@ -8,6 +8,9 @@ enum Knob { case strength, warmth, brightness }
 
 enum HoldMode { case none, noLook, original }
 
+/// 「全部／這張」：目前這次操作改誰。
+enum EditScopeMode: Equatable { case all, this }
+
 /// 一次編輯工作階段：照片、編輯狀態、復原、分析與預覽。平台畫面只讀它、呼叫它。
 @MainActor
 @Observable
@@ -17,14 +20,32 @@ final class EditSession {
     private(set) var state = EditState()
     var step: EditStep = .correction { didSet { if step != oldValue { stepChanged() } } }
     var currentID: UUID? { didSet { if currentID != oldValue { currentChanged(from: oldValue) } } }
-    var selection: Set<UUID> = []
+    var selection: Set<UUID> = [] {
+        didSet {
+            guard selection != oldValue else { return }
+            // 框出一個子集合就是在指定目標。
+            if multiSelected { scope = .this }
+            refreshLookModified()
+        }
+    }
     var reviewed: Set<UUID> = []
     private(set) var representativeIDs: [UUID] = []
-    var onlyThisPhoto = false
+    /// 目前這次操作的目標：整批或只有目前這張。換張不會改變它。
+    var scope: EditScopeMode = .all { didSet { if scope != oldValue { refreshLookModified(); scheduleRender() } } }
+    /// 舊介面相容：等於 `scope == .this`。
+    var onlyThisPhoto: Bool {
+        get { scope == .this }
+        set { scope = newValue ? .this : .all }
+    }
     @ObservationIgnored private var reviewTask: Task<Void, Never>?
-    var showWall = false
+    var showWall = false { didSet { if showWall != oldValue { refreshLookModified() } } }
     var holdMode: HoldMode = .none { didSet { if holdMode != oldValue { scheduleRender() } } }
     private(set) var lookModified = false
+    /// 目前這張（或目標）實際生效的 Look 是從 Look 庫哪一個起手的。
+    var activeSourceID: UUID? {
+        if let id = scopeFocusID { return state.lookSourceID(for: id) }
+        return state.lookSourceID
+    }
     private(set) var batchTargets: BatchTargets?
     private(set) var analysisDone = 0
     private(set) var analysisTotal = 0
@@ -86,10 +107,25 @@ final class EditSession {
 
     /// 目前編輯的對象；nil 表示整批。
     var targetIDs: Set<UUID>? {
-        if showWall && selection.count > 1 { return selection }
-        if onlyThisPhoto, let c = currentID { return [c] }
-        return nil
+        guard scope == .this, isBatch, let c = currentID else { return nil }
+        return multiSelected ? selection : [c]
     }
+
+    /// 縮圖牆裡框了不只一張。
+    var multiSelected: Bool { showWall && selection.count > 1 }
+
+    /// 面板顯示哪一張的數值：目標裡的目前張，沒有就任一張。整批時是 nil（顯示整批共用值）。
+    var scopeFocusID: UUID? {
+        guard let ids = targetIDs else { return nil }
+        if let c = currentID, ids.contains(c) { return c }
+        return ids.sorted { $0.uuidString < $1.uuidString }.first
+    }
+
+    /// 「清除」要清誰：目前的目標；整批範圍時是目前這張。
+    var editTargets: Set<UUID> { targetIDs ?? Set([currentID].compactMap { $0 }) }
+
+    /// 目標裡有沒有跟整批不同的。
+    var hasEditedTarget: Bool { editTargets.contains { state.hasDelta($0) } }
 
     var analysisProgress: Double {
         analysisTotal == 0 ? 1 : Double(analysisDone) / Double(analysisTotal)
@@ -179,15 +215,17 @@ final class EditSession {
 
     func touch(interactive: Bool = false) {
         revision += 1
-        lookModified = computeLookModified()
+        refreshLookModified()
         if interactive { pulseClipping() }
         scheduleRender()
         scheduleSave()
     }
 
-    private func computeLookModified() -> Bool {
-        if let item = library.item(state.lookSourceID) { return !state.look.sameContent(as: item.look) }
-        return !state.look.isIdentity
+    func refreshLookModified() {
+        let look = activeLook
+        let modified: Bool
+        if let item = library.item(activeSourceID) { modified = !look.sameContent(as: item.look) } else { modified = !look.isIdentity }
+        if modified != lookModified { lookModified = modified }
     }
 
     // MARK: 校正
@@ -230,17 +268,35 @@ final class EditSession {
 
     // MARK: Look
 
+    /// 整批範圍：換整批的 Look。單張範圍：只換這張，並且這張從此脫離整批 Look，直到清除。
     func applyLook(_ item: LookItem?) {
-        edit {
-            $0.look = item?.look ?? .neutral
-            $0.lookSourceID = item?.id
+        let ids = targetIDs
+        edit { s in
+            guard let ids else {
+                s.look = item?.look ?? .neutral
+                s.lookSourceID = item?.id
+                return
+            }
+            for id in ids {
+                s.overrides[id] = LookOverride(whole: item?.look ?? .neutral, wholeSourceID: item?.id)
+            }
         }
         endEditing()
     }
 
-    /// 面板正在編輯的 Look：整批時是共用 Look，只改這張時是該張的差異 Look。
+    /// 目標的 Look 剛存進 Look 庫：把它設成目標的 Look 與來源。
+    func adoptSaved(_ look: Look) {
+        let ids = targetIDs
+        edit { s in
+            guard let ids else { s.look = look; s.lookSourceID = look.id; return }
+            for id in ids { s.overrides[id] = LookOverride(whole: look, wholeSourceID: look.id) }
+        }
+        endEditing()
+    }
+
+    /// 面板正在編輯的 Look：整批時是共用 Look；單張時是該張實際生效的 Look。
     var activeLook: Look {
-        if let ids = targetIDs, let id = ids.first { return state.deltas[id]?.look ?? .neutral }
+        if let id = scopeFocusID { return state.look(for: id) }
         return state.look
     }
 
@@ -259,22 +315,21 @@ final class EditSession {
         edit(key) { s in
             guard let ids else { body(&s.look); return }
             for id in ids {
-                var d = s.deltas[id] ?? PhotoDelta()
-                var l = d.look ?? Look.neutral
-                body(&l)
-                d.look = l.isIdentity ? nil : l
-                s.deltas[id] = d.isEmpty ? nil : d
+                var look = s.look(for: id)
+                body(&look)
+                let o = LookOverride.make(effective: look, batch: s.look, keeping: s.overrides[id])
+                s.overrides[id] = o.isEmpty ? nil : o
             }
         }
     }
 
     // MARK: 旋鈕
 
-    var knobsEnabled: Bool { state.lookSourceID != nil || !state.look.isIdentity }
+    var knobsEnabled: Bool { activeSourceID != nil || !activeLook.isIdentity }
 
     func knob(_ k: Knob) -> Double {
         let a: LookApplication
-        if let id = targetIDs?.first ?? currentID { a = state.effectiveApplication(for: id) } else { a = state.application }
+        if let id = scopeFocusID { a = state.effectiveApplication(for: id) } else { a = state.application }
         switch k {
         case .strength: return a.strength * 100
         case .warmth: return a.warmth * 100
@@ -324,7 +379,7 @@ final class EditSession {
     }
 
     func clearDelta(_ ids: Set<UUID>) {
-        edit { s in for id in ids { s.deltas[id] = nil } }
+        edit { s in for id in ids { s.deltas[id] = nil; s.overrides[id] = nil } }
         endEditing()
     }
 
@@ -343,7 +398,7 @@ final class EditSession {
         guard photos.count - ids.count >= 1 else { return }
         photos.removeAll { ids.contains($0.id) }
         replaceState { s in
-            for id in ids { s.corrections[id] = nil; s.deltas[id] = nil }
+            for id in ids { s.corrections[id] = nil; s.deltas[id] = nil; s.overrides[id] = nil }
             for i in s.groups.indices { s.groups[i].photoIDs.removeAll { ids.contains($0) } }
             s.groups.removeAll { $0.photoIDs.isEmpty }
         }
@@ -364,7 +419,7 @@ final class EditSession {
 
     private func currentChanged(from old: UUID?) {
         markReviewedAfterDwell()
-        onlyThisPhoto = false
+        refreshLookModified()
         probeX = nil
         canvasState.scale = 1
         canvasState.offset = .zero

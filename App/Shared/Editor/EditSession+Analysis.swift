@@ -62,6 +62,9 @@ extension EditSession {
             entry.auto = harmonized
         }
         if state.groups.isEmpty { replaceState { $0.groups = result.groups } }
+        // 剛載入、使用者還沒動過：從排最前（要看的）那張開始。
+        if !restored, reviewed.isEmpty, history.canUndo == false, currentID == photos.first?.id,
+           let first = orderedPhotos.first, first.id != currentID { select(first.id) }
         setRepresentatives(result.representativeIDs)
         setBatchTargets(result.targets)
     }

@@ -14,6 +14,7 @@ struct SinglePhotoStage: View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 canvas
+                maskHandles
                 statusBadges.padding(14)
             }
             bottomBar
@@ -53,6 +54,22 @@ struct SinglePhotoStage: View {
             }
             .foregroundStyle(Tokens.Palette.textTertiary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// 線性、放射遮罩：照片上畫出範圍與把手，直接拖。
+    @ViewBuilder private var maskHandles: some View {
+        if session.step == .look, session.tool == .masks, session.holdMode == .none, !inCorrection,
+           let mask = session.activeLook.masks.first(where: { $0.kind == session.maskKind }),
+           mask.kind == .linear || mask.kind == .radial {
+            let kind = mask.kind
+            MaskHandles(mask: mask, canvas: session.canvasState) { new in
+                session.editLook("mask.handles") { look in
+                    guard let i = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
+                    look.masks[i] = new
+                }
+            } onEnd: { session.endEditing() }
+            .padding(10)
         }
     }
 

@@ -19,6 +19,9 @@ struct LooksCommands: Commands {
             Button("匯入 Look…") {
                 if let url = FilePicker.open(types: [.lookFile]) { model.importLooks([url]) }
             }
+            Button("存成 Look…") { model.sheet = .saveLook }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(!model.canSaveLook)
             Button("存檔") { model.startExport() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model.session == nil)
@@ -29,7 +32,8 @@ struct LooksCommands: Commands {
                 .keyboardShortcut("w", modifiers: .command)
                 .disabled(model.session == nil)
         }
-        CommandMenu("檢視") {
+        CommandGroup(after: .toolbar) {
+            Divider()
             Button("放大") { model.session?.canvasState.zoomCentered(1.25) }
                 .keyboardShortcut("=", modifiers: .command)
             Button("縮小") { model.session?.canvasState.zoomCentered(0.8) }

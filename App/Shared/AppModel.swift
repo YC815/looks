@@ -137,9 +137,17 @@ final class AppModel {
 
     // MARK: 命令
 
+    /// 編輯中、有東西可存成 Look。
+    var canSaveLook: Bool {
+        guard let s = session, s.step == .look else { return false }
+        return s.lookModified || (s.activeSourceID == nil && !s.activeLook.isIdentity)
+    }
+
     func startExport() {
         guard let s = session else { return }
-        s.step = .export
-        if s.export == nil || s.export?.isRunning == false && !(s.export?.isFinished ?? false) { s.beginExport() }
+        // 第一次只進存檔頁讓人確認；已在存檔頁再按才開始寫。
+        guard s.step == .export else { s.step = .export; return }
+        guard s.export?.isRunning != true, s.currentExport?.isFinished != true, !s.isAnalyzing else { return }
+        s.beginExport()
     }
 }

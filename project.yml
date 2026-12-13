@@ -84,6 +84,9 @@ targets:
       path: App/macOS/Info.plist
       properties:
         CFBundleDisplayName: Looks
+        CFBundleName: Looks
+        CFBundleDevelopmentRegion: zh-Hant
+        CFBundleLocalizations: [zh-Hant]
         CFBundleDocumentTypes:
           - CFBundleTypeName: Looks Look
             CFBundleTypeRole: Editor

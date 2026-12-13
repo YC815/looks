@@ -139,12 +139,14 @@ struct EditorToolbar: ToolbarContent {
                 .accessibilityIdentifier("toolbar.wall")
             }
         }
-        ToolbarItem(placement: .primaryAction) {
-            Button { model.startExport() } label: { Text("存檔") }
-                .buttonStyle(.borderedProminent)
-                .tint(.white)
-                .foregroundStyle(.black)
-                .accessibilityIdentifier("toolbar.export")
+        if session.step != .export {
+            ToolbarItem(placement: .primaryAction) {
+                Button { model.startExport() } label: { Text("存檔") }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.white)
+                    .foregroundStyle(.black)
+                    .accessibilityIdentifier("toolbar.export")
+            }
         }
     }
 }
