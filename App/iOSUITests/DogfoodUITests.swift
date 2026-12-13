@@ -162,9 +162,20 @@ final class DogfoodUITests: XCTestCase {
 
     /// 16：存檔時相簿權限被拒（跑之前先 `simctl privacy revoke photos`）：出現提示，關掉後不會再彈，按鈕還在可重試。
     func testExportWhenPhotosDenied() throws {
+        addUIInterruptionMonitor(withDescription: "deny") { alert in
+            for label in ["不允許", "Don’t Allow", "Don't Allow"] where alert.buttons[label].exists {
+                alert.buttons[label].tap()
+                return true
+            }
+            return false
+        }
         launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "export"])
-        let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 40), "沒有出現權限提示")
+        let alert = app.alerts["沒有照片權限"]
+        for _ in 0..<20 where !alert.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "沒有出現權限提示")
         snap("denied-alert")
         alert.buttons["取消"].tap()
         Thread.sleep(forTimeInterval: 1.5)
@@ -208,5 +219,115 @@ final class DogfoodUITests: XCTestCase {
         for i in 0..<3 { wallCells().element(boundBy: i).tap() }
         XCTAssertFalse(el("select.remove").isEnabled, "不能把整批移光")
         snap("select-all")
+    }
+
+    /// 8：捏合放大到 8 倍，點兩下回到適合螢幕。
+    func testPinchZoomAndDoubleTapReset() throws {
+        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "look", "-lookIndex", "1"])
+        let canvas = wait("photo.canvas")
+        canvas.pinch(withScale: 4, velocity: 3)
+        canvas.pinch(withScale: 4, velocity: 3)
+        let zoomed = canvas.value as? String ?? ""
+        snap("zoomed")
+        XCTAssertFalse(zoomed.contains("1.0"), "放大後倍率沒變：\(zoomed)")
+        canvas.doubleTap()
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertTrue((canvas.value as? String ?? "").contains("1.0"), "點兩下沒有回到適合螢幕")
+    }
+
+    /// 23：兩指點一下復原、三指點一下重做。
+    func testMultiFingerTapUndoRedo() throws {
+        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "look", "-lookIndex", "1", "-tool", "texture"])
+        let slider = wait("slider.顆粒")
+        drag(slider, from: 0.1, to: 0.6)
+        let edited = slider.value as? String
+        XCTAssertNotEqual(edited, "0")
+        app.windows.firstMatch.tap(withNumberOfTaps: 1, numberOfTouches: 2)
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(el("slider.顆粒").value as? String, "0", "兩指點一下沒有復原")
+        // 三指點一下 XCUITest 算不出座標（模擬器限制），重做改用按鈕驗證，三指留給真機。
+        el("top.redo").tap()
+        XCTAssertEqual(el("slider.顆粒").value as? String, edited)
+    }
+
+    /// 17／18：改過 Look 後存檔，會問更新或另存；選另存會要名稱。
+    func testSaveModifiedLookAsNew() throws {
+        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "look", "-lookIndex", "1", "-tool", "texture"])
+        drag(wait("slider.顆粒"), from: 0.1, to: 0.6)
+        el("top.save").tap()
+        let saveNew = app.buttons["另存新的 Look"]
+        XCTAssertTrue(saveNew.waitForExistence(timeout: 5))
+        snap("save-choice")
+        saveNew.tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5), "沒有出現名稱輸入")
+        snap("save-name")
+    }
+
+    /// 7：直式與橫式混合的批次，步驟二照片區仍然完整可見、不超出螢幕。
+    func testMixedOrientationBatch() throws {
+        launch(try fixture(["IMG_0046.HEIC", "IMG_0221.HEIC", "IMG_1056.HEIC", "IMG_9985.HEIC"]),
+               extra: ["-step", "look", "-lookIndex", "1"])
+        let canvas = wait("photo.canvas", timeout: 60)
+        let screen = app.windows.firstMatch.frame
+        XCTAssertTrue(screen.contains(canvas.frame), "照片超出螢幕")
+        snap("mixed-orientation")
+    }
+
+    /// 旋轉裝置：app 只支援直向，不應跑版或當機。
+    func testRotateDevice() throws {
+        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "look", "-lookIndex", "1"])
+        wait("photo.canvas")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1)
+        snap("rotated")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(el("photo.canvas").exists)
+    }
+
+    /// 3：混色點照片選色帶、色環拖動、遮罩線性遮罩可加。
+    func testToolsRespondToTouch() throws {
+        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "look", "-lookIndex", "1", "-tool", "mixer"])
+        let canvas = wait("photo.canvas")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        snap("mixer-tap-sky")
+        el("tool.wheels").tap()
+        let wheel = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'wheel.'")).firstMatch
+        XCTAssertTrue(wheel.waitForExistence(timeout: 5))
+        wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3)).tap()
+        snap("wheel-tap")
+        XCTAssertTrue(el("tool.wheels").value as? String == "已調整", "色環點了沒有記為已調整")
+        el("tool.masks").tap()
+        el("mask.linear").tap()
+        snap("mask-linear")
+        XCTAssertTrue(el("slider.線性曝光").waitForExistence(timeout: 5))
+    }
+
+    /// 22：首頁點內建 Look → 詳情 → 編輯：進步驟二，頂列變「存 Look」，能調能存。
+    func testEditBuiltinLookFromHome() throws {
+        app = XCUIApplication()
+        app.launchArguments = ["-sheet", "detail"]
+        app.launch()
+        wait("detail.edit").tap()
+        wait("top.save")
+        XCTAssertEqual(el("top.save").label, "存 Look")
+        el("tool.basic").tap()
+        wait("param.對比").tap()
+        drag(wait("slider.對比"), from: 0.2, to: 0.8)
+        snap("look-edit")
+        el("top.save").tap()
+        XCTAssertTrue(app.buttons["另存新的 Look"].waitForExistence(timeout: 5), "內建 Look 編輯後應該只能另存")
+        XCTAssertFalse(app.buttons["更新這個 Look"].exists)
+    }
+
+    /// 首頁：沒有照片時，選照片鈕在拇指可及的上半部，看得到全部 Look 與「＋」。
+    func testHomeLayout() {
+        app = XCUIApplication()
+        app.launch()
+        let pick = wait("home.pick")
+        let screen = app.windows.firstMatch.frame
+        XCTAssertLessThan(pick.frame.maxY, screen.height * 0.6)
+        XCTAssertTrue(el("home.newLook").exists)
+        snap("home")
     }
 }

@@ -10,9 +10,9 @@ struct EditorTopBar: View {
     var body: some View {
         HStack(spacing: 8) {
             round("chevron.left", label: "上一步", id: "top.back", action: back)
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
             StepIndicator(session: session)
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
             trailing
         }
         .padding(.horizontal, 12)
@@ -45,7 +45,7 @@ struct EditorTopBar: View {
         Button(action: onSave) {
             Text(flow.isLookEdit(session) ? "存 Look" : "存檔").font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.black).padding(.horizontal, 14).frame(height: 40)
-                .contentShape(Capsule())
+                .fixedSize().contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.tint(.white.opacity(0.92)).interactive(), in: Capsule())
@@ -114,7 +114,7 @@ struct StepIndicator: View {
                         .frame(width: step == session.step ? 22 : 10, height: 6)
                 }
             }
-            if !(session.isBatch && session.step == .look) {
+            if session.step != .look {
                 Text(session.step.title).font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Tokens.Palette.textPrimary).lineLimit(1).fixedSize()
             }
