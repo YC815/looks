@@ -5,6 +5,10 @@ import LooksEngine
 struct LookInspector: View {
     let session: EditSession
     @Environment(AppModel.self) private var model
+    @State private var height: CGFloat = 900
+
+    /// 工具開著、右欄不夠高時，Look 縮圖列收起，把空間讓給工具面板。
+    private var compact: Bool { session.tool != nil && height < 920 }
 
     var body: some View {
         @Bindable var s = session
@@ -24,6 +28,7 @@ struct LookInspector: View {
             .frame(maxHeight: session.tool == nil ? 0 : .infinity)
             if session.tool == nil { Spacer(minLength: 0) }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
     }
 
     @ViewBuilder private var panel: some View {
@@ -48,17 +53,30 @@ struct LookInspector: View {
                     .accessibilityIdentifier("look.current")
                 if session.lookModified { modifiedMenu }
                 Spacer()
+                if compact {
+                    Button { session.tool = nil } label: {
+                        Image(systemName: "square.grid.2x2").frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Tokens.Palette.textSecondary)
+                    .help("換 Look")
+                    .accessibilityLabel("Look 列").accessibilityIdentifier("look.expand")
+                }
             }
             .frame(height: 28)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    LookThumbnail(image: session.preview.lookThumbs[PreviewState.noLookKey], name: "無",
-                                  selected: session.state.lookSourceID == nil && !session.lookModified, showsName: true, size: 58)
-                        .onTapGesture { session.applyLook(nil) }
-                    ForEach(session.library.all) { item in tile(item) }
-                }
-                .padding(.vertical, 2)
+            if !compact { thumbRow }
+        }
+    }
+
+    private var thumbRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                LookThumbnail(image: session.preview.lookThumbs[PreviewState.noLookKey], name: "無",
+                              selected: session.state.lookSourceID == nil && !session.lookModified, showsName: true, size: 58,
+                              action: { session.applyLook(nil) })
+                ForEach(session.library.all) { item in tile(item) }
             }
+            .padding(.vertical, 2)
         }
     }
 
@@ -67,10 +85,9 @@ struct LookInspector: View {
         let image = selected ? (session.preview.thumbs[session.currentID ?? UUID()] ?? session.preview.lookThumbs[item.id])
             : (session.preview.lookThumbs[item.id] ?? session.library.thumbnail(item.id))
         return LookThumbnail(image: image, name: item.name, selected: selected,
-                             modified: selected && session.lookModified, size: 58)
-            .onTapGesture {
-                if selected { model.sheet = .lookDetail(item.id) } else { session.applyLook(item) }
-            }
+                             modified: selected && session.lookModified, size: 58) {
+            if selected { model.sheet = .lookDetail(item.id) } else { session.applyLook(item) }
+        }
     }
 
     private var modifiedMenu: some View {

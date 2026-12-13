@@ -51,6 +51,7 @@ struct LooksSlider: View {
         .focused($focused)
         .focusEffectDisabled()
         .onKeyPress(phases: [.down, .repeat]) { press in handleKey(press) }
+        .onChange(of: focused) { SliderFocus.active = $1 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(format(value))
@@ -198,3 +199,7 @@ struct LooksSlider: View {
         return .handled
     }
 }
+
+/// 有滑桿拿著鍵盤焦點時為 true。Mac 的全域方向鍵（換張）據此讓路。
+@MainActor
+enum SliderFocus { static var active = false }

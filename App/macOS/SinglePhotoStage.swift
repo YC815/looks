@@ -18,6 +18,7 @@ struct SinglePhotoStage: View {
             }
             bottomBar
         }
+        .onChange(of: dragsTool, initial: true) { session.canvasState.dragEngages = dragsTool }
     }
 
     // MARK: 影像
@@ -183,10 +184,11 @@ struct RepresentativeStrip: View {
     let session: EditSession
 
     var body: some View {
+        let current = session.currentID
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 ForEach(session.representativeIDs, id: \.self) { id in
-                    if let e = session.entry(id) { cell(e) }
+                    if let e = session.entry(id) { cell(e, current: current) }
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
@@ -195,8 +197,8 @@ struct RepresentativeStrip: View {
         .frame(height: 88)
     }
 
-    private func cell(_ e: PhotoEntry) -> some View {
-        let selected = e.id == session.currentID
+    private func cell(_ e: PhotoEntry, current: UUID?) -> some View {
+        let selected = e.id == current
         return Button { session.select(e.id) } label: {
             ZStack {
                 if let img = session.preview.thumbs[e.id] {

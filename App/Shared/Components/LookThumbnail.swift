@@ -8,6 +8,7 @@ struct LookThumbnail: View {
     var modified = false
     var showsName = true
     var size: CGFloat = 76
+    var action: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -36,10 +37,12 @@ struct LookThumbnail: View {
         }
         .frame(minWidth: Tokens.Size.touch, minHeight: Tokens.Size.touch)
         .contentShape(Rectangle())
+        .onTapGesture { action?() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue([selected ? "已選" : nil, modified ? "已修改" : nil].compactMap { $0 }.joined(separator: "，"))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { action?() }
         .accessibilityIdentifier("look.\(name)")
     }
 

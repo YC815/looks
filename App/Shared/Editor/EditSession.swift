@@ -21,6 +21,7 @@ final class EditSession {
     var reviewed: Set<UUID> = []
     private(set) var representativeIDs: [UUID] = []
     var onlyThisPhoto = false
+    @ObservationIgnored private var reviewTask: Task<Void, Never>?
     var showWall = false
     var holdMode: HoldMode = .none { didSet { if holdMode != oldValue { scheduleRender() } } }
     private(set) var lookModified = false
@@ -349,12 +350,24 @@ final class EditSession {
     }
 
     private func currentChanged(from old: UUID?) {
-        if step == .correction, let old { reviewed.insert(old) }
+        markReviewedAfterDwell()
+        onlyThisPhoto = false
         probeX = nil
         canvasState.scale = 1
         canvasState.offset = .zero
         scheduleRender()
         scheduleSave()
+    }
+
+    /// 步驟一停在同一張超過 1.2 秒才算「看過」；快速翻過去不算。
+    private func markReviewedAfterDwell() {
+        reviewTask?.cancel()
+        guard step == .correction, let id = currentID else { return }
+        reviewTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled, let self, self.step == .correction, self.currentID == id else { return }
+            self.reviewed.insert(id)
+        }
     }
 
     private func toolChanged() {

@@ -12,6 +12,8 @@ final class PhotoCanvasState {
     var viewSize: CGSize = .zero
     var imageSize: CGSize = .zero
 
+    /// 開著混色或線性／放射遮罩時，滑鼠一拖就直接調整，不必先按住 0.35 秒。
+    var dragEngages = false
     var onTap: (CGPoint) -> Void = { _ in }
     var onHoldBegan: (_ fingers: Int) -> Void = { _ in }
     var onHoldEnded: (_ fingers: Int) -> Void = { _ in }

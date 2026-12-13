@@ -38,6 +38,7 @@ struct PhotoThumb: View {
         .accessibilityValue([selected ? "已選" : nil, entry.needsReview ? entry.reason?.label : nil,
                              session.isEdited(entry.id) ? "有差異" : nil].compactMap { $0 }.joined(separator: "，"))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { session.select(entry.id) }
         .accessibilityIdentifier("photo.\(entry.name)")
     }
 

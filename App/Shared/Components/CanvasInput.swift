@@ -125,6 +125,11 @@ struct CanvasInput: NSViewRepresentable {
         override func mouseDragged(with e: NSEvent) {
             let p = point(e)
             if hypot(p.x - downPoint.x, p.y - downPoint.y) > 4 { moved = true }
+            if moved, !holding, state.dragEngages {
+                holdTimer?.invalidate()
+                holding = true
+                state.onHoldBegan(holdFingers)
+            }
             if holding {
                 state.onHoldDrag(CGSize(width: p.x - downPoint.x, height: p.y - downPoint.y))
             } else if moved && state.scale > 1.01 {

@@ -11,7 +11,7 @@ struct Filmstrip: View {
                 LazyVStack(alignment: .leading, spacing: 10, pinnedViews: [.sectionHeaders]) {
                     ForEach(session.sections) { section in
                         Section {
-                            ForEach(section.photos) { e in row(e).id(e.id) }
+                            ForEach(section.photos) { e in FilmstripRow(session: session, entry: e).id(e.id) }
                         } header: {
                             header(section)
                         }
@@ -46,16 +46,22 @@ struct Filmstrip: View {
         .accessibilityValue("\(s.photos.count) 張")
         .accessibilityIdentifier("section.\(s.id)")
     }
+}
 
-    private func row(_ e: PhotoEntry) -> some View {
+/// 一列自己讀 currentID，換張時只有它自己重繪（懶載入容器內的 closure 不會可靠追蹤）。
+private struct FilmstripRow: View {
+    let session: EditSession
+    let entry: PhotoEntry
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            PhotoThumb(session: session, entry: e, selected: e.id == session.currentID)
-            if e.needsReview, let flag = e.reason {
+            PhotoThumb(session: session, entry: entry, selected: entry.id == session.currentID)
+            if entry.needsReview, let flag = entry.reason {
                 FlagBadge(text: flag.label, symbol: flag.symbol, tone: flag.isCaution ? .caution : .info)
             }
         }
-        .onTapGesture { session.select(e.id) }
-        .photoMenu(session, [e.id])
+        .onTapGesture { session.select(entry.id) }
+        .photoMenu(session, [entry.id])
     }
 }
 
