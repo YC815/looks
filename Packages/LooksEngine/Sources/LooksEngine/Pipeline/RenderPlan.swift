@@ -1,14 +1,22 @@
 import Foundation
 
 extension Look {
-    /// 強度 s：每個參數乘 s；曲線控制點往對角線內插；色環 amount 乘 s。baseLUT 的內插在像素運算內處理。
+    /// 去色不隨強度縮放：飽和度在 −0.9…−1 之間，縮放係數由 s 平滑地回到 1，−1（完全去色）時恆為 1。
+    /// 其餘範圍維持線性乘 s，因此 s = 1、s = 0 的輸出與舊行為一致。
+    static func scaledSaturation(_ saturation: Double, strength s: Double) -> Double {
+        let t = min(max((-saturation - 0.9) / 0.1, 0), 1)
+        let keep = t * t * (3 - 2 * t)
+        return saturation * (s + (1 - s) * keep)
+    }
+
+    /// 強度 s：每個參數乘 s（完全去色的飽和度除外，見 `scaledSaturation`）；曲線控制點往對角線內插；色環 amount 乘 s。baseLUT 的內插在像素運算內處理。
     func scaled(by strength: Double) -> Look {
         let s = min(max(strength, 0), 1)
         var out = self
         out.basic.exposure *= s; out.basic.contrast *= s; out.basic.highlights *= s
         out.basic.shadows *= s; out.basic.whites *= s; out.basic.blacks *= s
         out.basic.temperature *= s; out.basic.tint *= s; out.basic.vibrance *= s
-        out.basic.saturation *= s
+        out.basic.saturation = Look.scaledSaturation(basic.saturation, strength: s)
         func curve(_ pts: [CurvePoint]) -> [CurvePoint] {
             pts.map { CurvePoint(x: $0.x, y: $0.x + s * ($0.y - $0.x)) }
         }

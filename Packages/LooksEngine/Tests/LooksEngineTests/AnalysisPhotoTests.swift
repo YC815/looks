@@ -107,6 +107,20 @@ func tintCastIsCorrected(tint: Double) {
     #expect(a.correction.flags.contains(.mixedLight))
 }
 
+@Test func standardTuningDoesNotFlagDaylightPlusShade() {
+    // 實拍日照加陰影的區塊色偏差距到 1.27；標準門檻必須高於它，避免誤報把照片排進「要看」。
+    #expect(AnalysisTuning.standard.mixedLightSpread >= 1.5)
+    let warm = castGains(temperature: 0.2, tint: 0)
+    let cool = castGains(temperature: -0.2, tint: 0)
+    let image = Synthetic.image { x, y in
+        let g = x < Synthetic.width / 2 ? warm : cool
+        let v = 0.1 + 0.3 * Float(y) / Float(Synthetic.height)
+        return (v * Float(g.r), v * Float(g.g), v * Float(g.b))
+    }
+    let a = PhotoAnalyzer(tuning: .standard, maskProvider: FixedMaskProvider()).analyze(image, metadata: dayMetadata)
+    #expect(!a.correction.flags.contains(.mixedLight))
+}
+
 // 輸出規格：遮罩與原圖同尺寸；沒有可用遮罩時回傳 nil，不丟例外。
 @Test func masksMatchImageExtentAndVisionFailureIsNil() throws {
     let scene = try #require(syntheticScenes().first { $0.name == "backlit" })

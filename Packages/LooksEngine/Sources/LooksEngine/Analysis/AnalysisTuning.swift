@@ -10,7 +10,8 @@ import Foundation
 /// - 逆光：20 張中 8 張成立（0046、0594、0739、0779、1066、1073、1084、1097），背景中位亮度比主體高
 ///   1.9–5.5 EV，雙峰分離 3.8–6.6 EV。沒有刻意剪影。逆光時全域曝光與白點歸零，只留救前景。
 /// - mixedLight：區塊間色偏差距在實拍是 0.4–1.3（日照與陰影本來就差很多），0.35 會讓 20 張全中，
-///   1.0 只剩 5 張（0046、0594、0739、1073、8734）。這個標記對真實照片區分力弱。
+///   1.0 仍有 5 張（0046、0594、0739、1073、8734），目視全是誤報：日照加陰影或夕陽加藍天，單一光源。
+///   唯一真混合光的 IMG_9985（路燈＋車燈）只有 0.76，分不出來。2026-12-14 門檻提到 2.0（高於實拍最大值 1.27），20 張全不標。
 /// - 白平衡：近中性像素在大面積有色物體（青苔牆、枯草）上會誤判，單軸修正量上限收在色溫 ±0.35、色調 ±0.25。
 /// - 批次：20 張時間散在 10 天，20 分鐘切法會切成單張，之後靠合併距離 0.6 收回；日夜靠夜景分數
 ///   （權重 4、尺度 0.25）才分得開，其餘日間照片的重心距離都 < 0.6，合成一組。
@@ -78,12 +79,14 @@ public struct AnalysisTuning: Sendable {
     public var sunsetScoreThreshold = 0.5
 
     // MARK: 標記
-    public var mixedLightSpread = 1.0
+    /// 實拍 20 張的最大值 1.27（日照加陰影），門檻 2.0 只留給極端情況，寧可漏報。
+    public var mixedLightSpread = 2.0
     public var mixedLightMinBlocks = 4
     public var largeExposureEV = 1.0
     public var largeWhiteBalance = 0.3
     public var clippedFraction = 0.05
-    public var reviewConfidence = 0.7
+    /// 0.75：兩個中等扣分（逆光＋過曝 = 0.70）剛好列入；0.7 會被浮點誤差（0.7000000000000001）漏掉。單一逆光（0.85）不列入。
+    public var reviewConfidence = 0.75
     public var flagPenalty: [CorrectionFlag: Double] = [
         .backlit: 0.15, .silhouette: 0.35, .night: 0.10, .mixedLight: 0.2,
         .largeAdjustment: 0.2, .clipped: 0.15, .noMetadata: 0.05,

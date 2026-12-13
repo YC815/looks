@@ -17,6 +17,33 @@ struct BuiltinLooksTests {
         #expect(BuiltinLooks.look(id: expectedIDs[0])?.name == "清透")
     }
 
+    @Test func inkStaysMonochromeAtLowStrength() {
+        let ink = BuiltinLooks.all.last!
+        let chart: [Patch] = [(224, 172, 140), (110, 160, 235), (60, 110, 50), (200, 40, 40), (235, 200, 40)]
+        func chroma(_ s: Double) -> Int {
+            var plain = ink
+            plain.texture = Texture()
+            let out = Renderer().render(patchImage(chart), correction: .neutral, look: plain,
+                                        application: LookApplication(strength: s), delta: nil)
+            return patchColors(out, count: chart.count).map { $0.max()! - $0.min()! }.max()!
+        }
+        #expect(chroma(1) <= 40)
+        #expect(chroma(0.4) <= 20, "墨影 40% 仍應接近黑白")
+    }
+
+    @Test func partialDesaturationStaysContinuousAndLinearInStrength() {
+        #expect(Look.scaledSaturation(-0.5, strength: 0.4) == -0.2)
+        #expect(Look.scaledSaturation(0.5, strength: 0) == 0)
+        #expect(Look.scaledSaturation(-1, strength: 0) == -1)
+        #expect(Look.scaledSaturation(-0.7, strength: 1) == -0.7)
+        var prev = Look.scaledSaturation(-0.8, strength: 0.4)
+        for i in 1...200 {
+            let v = Look.scaledSaturation(-0.8 - Double(i) * 0.001, strength: 0.4)
+            #expect(abs(v - prev) < 0.01)
+            prev = v
+        }
+    }
+
     @Test func namesAreUniqueAndShort() {
         let names = BuiltinLooks.all.map(\.name)
         #expect(Set(names).count == names.count)
