@@ -20,6 +20,9 @@ struct RootView: View {
         .looksDarkSurface()
         .onAppear { NSApp.appearance = NSAppearance(named: .darkAqua) }
         .onOpenURL { model.open(urls: [$0]) }
+        .alert("沒有可用的照片", isPresented: $model.noPhotos) {
+            Button("好") {}
+        } message: { Text("支援 HEIC、JPEG、PNG。") }
         .alert("讀不懂這個檔", isPresented: $model.importFailed) { Button("好") {} }
         .sheet(item: $model.sheet) { sheet in
             switch sheet {

@@ -29,6 +29,8 @@ final class AppModel {
     var launch: LaunchOptions
     /// 匯入的 `.look` 讀不懂時為 true，畫面層顯示一次提示後復位。
     var importFailed = false
+    /// 拿到的東西裡沒有可用的照片時為 true。
+    var noPhotos = false
 
     init(library: LookLibrary = LookLibrary(), store: SessionStore = SessionStore(),
          launch: LaunchOptions = LaunchOptions()) {
@@ -52,14 +54,19 @@ final class AppModel {
         guard let s = session else { open(urls: urls); return }
         let looks = urls.filter { $0.pathExtension.lowercased() == LookFile.fileExtension }
         if !looks.isEmpty { importLooks(looks) }
-        s.addPhotos(PhotoLoader.expand(urls.filter { !looks.contains($0) }))
+        let photos = PhotoLoader.expand(urls.filter { !looks.contains($0) })
+        if photos.isEmpty && looks.isEmpty { noPhotos = true }
+        s.addPhotos(photos)
     }
 
     func open(urls: [URL], applying options: LaunchOptions? = nil) {
         let looks = urls.filter { $0.pathExtension.lowercased() == LookFile.fileExtension }
         if !looks.isEmpty { importLooks(looks) }
         let photos = PhotoLoader.expand(urls.filter { !looks.contains($0) })
-        guard !photos.isEmpty else { return }
+        guard !photos.isEmpty else {
+            if looks.isEmpty { noPhotos = true }
+            return
+        }
         let s = EditSession(urls: photos, library: library)
         s.store = store
         apply(options, to: s)

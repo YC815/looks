@@ -36,7 +36,7 @@ struct SinglePhotoStage: View {
 
     @ViewBuilder private var canvas: some View {
         if let images {
-            PhotoCanvas(image: images.main, overlay: preview.overlay, comparison: images.comparison, split: $split,
+            PhotoCanvas(image: images.main, overlay: preview.overlay, overlayOpacity: clippingOverlay ? 0.5 : 0.28, comparison: images.comparison, split: $split,
                         onTap: { tapped($0) },
                         onHoldBegan: { holdBegan($0) },
                         onHoldEnded: { _ in holdEnded() },
@@ -71,6 +71,11 @@ struct SinglePhotoStage: View {
             } onEnd: { session.endEditing() }
             .padding(10)
         }
+    }
+
+    private var clippingOverlay: Bool {
+        if case .clipping = session.overlayKind { return true }
+        return false
     }
 
     private var statusBadges: some View {

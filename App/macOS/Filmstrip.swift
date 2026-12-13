@@ -31,9 +31,13 @@ struct Filmstrip: View {
         HStack(spacing: 6) {
             Image(systemName: s.symbol).font(.system(size: 12, weight: .semibold))
             Text("\(s.photos.count)").font(Tokens.Font.value)
+            if s.groupIndex != nil, s.title.contains(" ") {
+                Text(s.title.split(separator: " ").last.map(String.init) ?? "")
+                    .font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.textTertiary)
+            }
             Spacer()
             if let g = s.groupIndex {
-                Text("\(Int(session.groupStrengthBinding(g).wrappedValue))%")
+                Label("\(Int(session.groupStrengthBinding(g).wrappedValue))%", systemImage: "dial.low")
                     .font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.textTertiary)
             }
         }

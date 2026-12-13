@@ -4,6 +4,8 @@ import SwiftUI
 struct PhotoCanvas: View {
     let image: CGImage
     var overlay: CGImage?
+    /// 範圍疊層的不透明度。拖滑桿時要看得到實際調色結果，不宜太濃。
+    var overlayOpacity: Double = 0.5
     /// 有值時進入分隔線比較：左邊 image、右邊 comparison。
     var comparison: CGImage?
     @Binding var split: Double
@@ -16,7 +18,7 @@ struct PhotoCanvas: View {
     @State private var state: PhotoCanvasState
     @State private var splitStart: Double?
 
-    init(image: CGImage, overlay: CGImage? = nil, comparison: CGImage? = nil, split: Binding<Double> = .constant(0.5),
+    init(image: CGImage, overlay: CGImage? = nil, overlayOpacity: Double = 0.5, comparison: CGImage? = nil, split: Binding<Double> = .constant(0.5),
          onTap: @escaping (CGPoint) -> Void = { _ in },
          onHoldBegan: @escaping (Int) -> Void = { _ in },
          onHoldEnded: @escaping (Int) -> Void = { _ in },
@@ -26,6 +28,7 @@ struct PhotoCanvas: View {
         self._state = State(initialValue: canvasState ?? PhotoCanvasState())
         self.image = image
         self.overlay = overlay
+        self.overlayOpacity = overlayOpacity
         self.comparison = comparison
         self._split = split
         self.onTap = onTap
@@ -78,7 +81,7 @@ struct PhotoCanvas: View {
                     .mask(alignment: .trailing) { Rectangle().frame(width: fit.width * (1 - split)) }
             }
             if let o = overlay {
-                Image(decorative: o, scale: 1).resizable().opacity(0.5).allowsHitTesting(false)
+                Image(decorative: o, scale: 1).resizable().opacity(overlayOpacity).allowsHitTesting(false)
             }
         }
         .frame(width: fit.width, height: fit.height)

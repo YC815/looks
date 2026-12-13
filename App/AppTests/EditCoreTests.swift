@@ -235,6 +235,19 @@ final class EditCoreTests: XCTestCase {
         XCTAssertEqual(s.state.application(for: ids[3]).strength, 0.2, accuracy: 1e-9)
     }
 
+    func testMonochromeLookIgnoresGroupStrength() throws {
+        let s = session(photos: 2)
+        let ids = s.photos.map(\.id)
+        let ink = try XCTUnwrap(s.library.builtins.first { $0.name == "墨影" })
+        XCTAssertTrue(ink.look.isMonochrome)
+        XCTAssertFalse(try XCTUnwrap(s.library.builtins.first { $0.name == "暮色" }).look.isMonochrome)
+        s.replaceState { $0.groups = [PhotoGroup(label: "黃昏", photoIDs: ids, strengthScale: 0.66)] }
+        s.applyLook(s.library.builtins[0])
+        XCTAssertEqual(s.state.application(for: ids[0]).strength, 0.66, accuracy: 1e-9)
+        s.applyLook(ink)
+        XCTAssertEqual(s.state.application(for: ids[0]).strength, 1, accuracy: 1e-9)
+    }
+
     func testLookLibraryRoundTrip() throws {
         let dir = tempDir()
         let lib = LookLibrary(directory: dir)

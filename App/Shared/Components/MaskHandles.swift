@@ -117,6 +117,14 @@ struct MaskHandles: View {
             ctx.stroke(path, with: shadow, style: StrokeStyle(lineWidth: 3.5, dash: dash))
             ctx.stroke(path, with: line, style: StrokeStyle(lineWidth: 1.5, dash: dash))
         }
+        // 只畫在照片範圍內。
+        let corners = [CGPoint(x: 0, y: 0), CGPoint(x: fit.width, y: 0),
+                       CGPoint(x: fit.width, y: fit.height), CGPoint(x: 0, y: fit.height)].map { toView($0, fit: fit) }
+        var clip = Path()
+        clip.move(to: corners[0])
+        corners.dropFirst().forEach { clip.addLine(to: $0) }
+        clip.closeSubpath()
+        ctx.clip(to: clip)
         if g.mask.kind == .linear {
             let a = toView(g.linearStart, fit: fit), b = toView(g.linearEnd, fit: fit)
             let n = CGPoint(x: -(b.y - a.y), y: b.x - a.x)

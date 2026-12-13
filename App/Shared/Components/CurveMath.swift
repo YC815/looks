@@ -77,8 +77,13 @@ enum CurveMath {
     static let identity = [CurvePoint(x: 0, y: 0), CurvePoint(x: 1, y: 1)]
 
     /// 空陣列代表直線；編輯時一律展開成含兩端點的完整點列。
+    /// 端點沒給時和引擎一樣補 (0,0)、(1,1)，畫出來才與實際輸出一致。
     static func expanded(_ points: [CurvePoint]) -> [CurvePoint] {
-        points.count >= 2 ? points.sorted { $0.x < $1.x } : identity
+        guard !points.isEmpty else { return identity }
+        var out = points.sorted { $0.x < $1.x }
+        if out[0].x > 1e-4 { out.insert(CurvePoint(x: 0, y: 0), at: 0) }
+        if out[out.count - 1].x < 1 - 1e-4 { out.append(CurvePoint(x: 1, y: 1)) }
+        return out
     }
 
     /// 與直線等價的點列存成空陣列。

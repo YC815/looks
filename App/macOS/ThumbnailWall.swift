@@ -31,8 +31,12 @@ struct ThumbnailWall: View {
 
     private func header(_ s: EhSection) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: s.symbol).font(.system(size: 14, weight: .semibold))
+            Image(systemName: s.symbol).font(.system(size: 14, weight: .semibold)).accessibilityHidden(true)
             Text("\(s.photos.count)").font(Tokens.Font.value)
+            if s.groupIndex != nil, s.title.contains(" ") {
+                Text(s.title.split(separator: " ").last.map(String.init) ?? "")
+                    .font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.textTertiary)
+            }
             if let g = s.groupIndex, session.step == .look {
                 LooksSlider(value: session.groupStrengthBinding(g), range: 0...100, label: .icon("dial.low"),
                             title: "\(s.title)強度", format: { "\(Int($0))%" },

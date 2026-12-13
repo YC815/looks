@@ -152,11 +152,16 @@ final class EditSession {
             out.append(Section(id: "review", title: "要看", symbol: "eye", groupIndex: nil, photos: review))
         }
         var placed = reviewIDs
+        let labelCounts = Dictionary(grouping: state.groups.map(\.label), by: { $0 }).mapValues(\.count)
+        var seen: [String: Int] = [:]
         for (i, g) in state.groups.enumerated() {
+            // 同名的分組加序號，分得出誰是誰。
+            seen[g.label, default: 0] += 1
+            let title = (labelCounts[g.label] ?? 1) > 1 ? "\(g.label) \(seen[g.label]!)" : g.label
             let members = g.photoIDs.compactMap { id in photos.first { $0.id == id } }.filter { !reviewIDs.contains($0.id) }
             placed.formUnion(members.map(\.id))
             if !members.isEmpty {
-                out.append(Section(id: "group\(i)", title: g.label, symbol: g.symbol, groupIndex: i, photos: members))
+                out.append(Section(id: "group\(i)", title: title, symbol: g.symbol, groupIndex: i, photos: members))
             }
         }
         let rest = photos.filter { !placed.contains($0.id) }
