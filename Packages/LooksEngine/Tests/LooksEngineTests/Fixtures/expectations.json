@@ -1,0 +1,10 @@
+{
+  "day-neutral": [],
+  "day-no-metadata": ["noMetadata"],
+  "backlit": ["backlit"],
+  "silhouette": ["silhouette"],
+  "night": ["night"],
+  "night-no-metadata": ["night", "noMetadata"],
+  "clipped": ["clipped"],
+  "very-dark-day": ["largeAdjustment"]
+}
