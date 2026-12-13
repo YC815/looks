@@ -1,0 +1,102 @@
+{
+  "basic": {
+    "blacks": -0.15,
+    "contrast": 0.25,
+    "exposure": -0.15,
+    "highlights": 0,
+    "saturation": 0.05,
+    "shadows": 0,
+    "temperature": -0.25,
+    "tint": 0,
+    "vibrance": 0,
+    "whites": 0
+  },
+  "curves": {
+    "blue": [],
+    "green": [],
+    "luma": [
+      {
+        "x": 0.3,
+        "y": 0.25
+      },
+      {
+        "x": 0.6,
+        "y": 0.57
+      },
+      {
+        "x": 0.85,
+        "y": 0.86
+      }
+    ],
+    "red": []
+  },
+  "grading": {
+    "balance": 0,
+    "highlights": {
+      "amount": 0.1,
+      "hue": 230,
+      "luminance": 0
+    },
+    "midtones": {
+      "amount": 0.1,
+      "hue": 240,
+      "luminance": 0
+    },
+    "shadows": {
+      "amount": 0.35,
+      "hue": 250,
+      "luminance": 0
+    }
+  },
+  "id": "4C00C5E0-0000-4000-8000-000000000003",
+  "masks": [],
+  "mixer": {
+    "aqua": {
+      "hue": 0.3,
+      "luminance": -0.3,
+      "saturation": 0.1
+    },
+    "blue": {
+      "hue": 0,
+      "luminance": -0.4,
+      "saturation": 0.2
+    },
+    "green": {
+      "hue": 0.2,
+      "luminance": -0.2,
+      "saturation": -0.3
+    },
+    "magenta": {
+      "hue": 0,
+      "luminance": 0,
+      "saturation": 0
+    },
+    "orange": {
+      "hue": 0,
+      "luminance": 0,
+      "saturation": -0.1
+    },
+    "purple": {
+      "hue": 0,
+      "luminance": 0,
+      "saturation": 0
+    },
+    "red": {
+      "hue": 0,
+      "luminance": 0,
+      "saturation": 0
+    },
+    "yellow": {
+      "hue": 0,
+      "luminance": 0,
+      "saturation": 0
+    }
+  },
+  "name": "藍調",
+  "texture": {
+    "clarity": 0,
+    "dehaze": 0,
+    "grain": 0,
+    "vignette": 0.2
+  }
+}

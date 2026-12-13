@@ -9,7 +9,7 @@ let package = Package(
         .executable(name: "looks", targets: ["looks"]),
     ],
     targets: [
-        .target(name: "LooksEngine"),
+        .target(name: "LooksEngine", resources: [.copy("Resources/BuiltinLooks")]),
         .executableTarget(name: "looks", dependencies: ["LooksEngine"]),
         .testTarget(name: "LooksEngineTests", dependencies: ["LooksEngine"],
                 resources: [.copy("Fixtures")]),

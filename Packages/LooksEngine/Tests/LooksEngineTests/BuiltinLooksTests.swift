@@ -1,0 +1,134 @@
+import CoreImage
+import Foundation
+import Testing
+@testable import LooksEngine
+
+private let expectedNames = ["清透", "林蔭", "藍調", "霧面", "暮色", "墨影"]
+
+/// 固定不變的 id。改了會讓使用者的庫與批次工作階段找不到內建 Look。
+private let expectedIDs = (1...6).map { UUID(uuidString: "4C00C5E0-0000-4000-8000-00000000000\($0)")! }
+
+@Suite("內建 Look")
+struct BuiltinLooksTests {
+    @Test func sixLooksLoadInFixedOrder() {
+        let all = BuiltinLooks.all
+        #expect(all.map(\.name) == expectedNames)
+        #expect(all.map(\.id) == expectedIDs)
+        #expect(BuiltinLooks.look(id: expectedIDs[0])?.name == "清透")
+    }
+
+    @Test func namesAreUniqueAndShort() {
+        let names = BuiltinLooks.all.map(\.name)
+        #expect(Set(names).count == names.count)
+        #expect(names.allSatisfy { (2...3).contains($0.count) })
+    }
+
+    @Test func noBaseLUTAndNoMasks() {
+        for look in BuiltinLooks.all {
+            #expect(look.baseLUT == nil, "\(look.name)")
+            #expect(look.masks.isEmpty, "\(look.name)")
+        }
+    }
+
+    @Test func allParametersAreInRange() {
+        for look in BuiltinLooks.all {
+            let b = look.basic
+            for v in [b.exposure, b.contrast, b.highlights, b.shadows, b.whites, b.blacks,
+                      b.temperature, b.tint, b.vibrance, b.saturation] {
+                #expect((-1.0...1.0).contains(v), "\(look.name) basic \(v)")
+            }
+            let c = look.curves
+            for points in [c.luma, c.red, c.green, c.blue] {
+                #expect(points.map(\.x) == points.map(\.x).sorted(), "\(look.name) 曲線 x 要遞增")
+                #expect(points.allSatisfy { (0.0...1.0).contains($0.x) && (0.0...1.0).contains($0.y) })
+            }
+            let m = look.mixer
+            for band in [m.red, m.orange, m.yellow, m.green, m.aqua, m.blue, m.purple, m.magenta] {
+                #expect([band.hue, band.saturation, band.luminance].allSatisfy { (-1.0...1.0).contains($0) },
+                        "\(look.name) 混色器")
+            }
+            let g = look.grading
+            for w in [g.shadows, g.midtones, g.highlights] {
+                #expect((0.0...360.0).contains(w.hue) && (0.0...1.0).contains(w.amount)
+                        && (-1.0...1.0).contains(w.luminance), "\(look.name) 色環")
+            }
+            #expect((-1.0...1.0).contains(g.balance))
+            let t = look.texture
+            #expect((0.0...1.0).contains(t.grain) && (-1.0...1.0).contains(t.vignette)
+                    && (-1.0...1.0).contains(t.clarity) && (-1.0...1.0).contains(t.dehaze), "\(look.name) 質感")
+        }
+    }
+
+    @Test func eachLookSurvivesJSONRoundTrip() throws {
+        for look in BuiltinLooks.all {
+            #expect(try LookFile.decode(LookFile.encode(look)) == look)
+        }
+    }
+
+    @Test func looksAreVisiblyDifferentFromEachOther() {
+        let results = BuiltinLooks.all.map { render($0, chart: syntheticChart) }
+        for i in results.indices {
+            for j in results.indices where j > i {
+                let diff = zip(results[i], results[j]).map { maxDiff($0, $1) }.max() ?? 0
+                #expect(diff >= 20, "\(expectedNames[i]) 與 \(expectedNames[j]) 差太少")
+            }
+        }
+    }
+
+    /// 黑白 Look 輸出每個色塊必須接近無彩色（色環只有極小的調色）。
+    @Test func inkLookStaysNearNeutral() {
+        let ink = render(BuiltinLooks.all[5], chart: syntheticChart)
+        for rgb in ink { #expect(max(rgb[0], rgb[1], rgb[2]) - min(rgb[0], rgb[1], rgb[2]) <= 12, "\(rgb)") }
+    }
+
+    /// 黃金圖：程式產生的色卡，每個 Look 套 100% 後的色塊中心值與 Fixtures 比對。
+    /// 質感（顆粒、暗角）依空間與隨機，另外不入黃金圖。重新產生：`UPDATE_GOLDEN=1 swift test --filter golden`。
+    @Test func goldenChartMatchesFixture() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/builtin-looks-golden.json")
+        var actual: [String: [[Int]]] = [:]
+        for look in BuiltinLooks.all { actual[look.id.uuidString] = render(look, chart: syntheticChart) }
+        if ProcessInfo.processInfo.environment["UPDATE_GOLDEN"] != nil {
+            let data = try JSONEncoder.sorted.encode(actual)
+            try data.write(to: url)
+            return
+        }
+        let expected = try JSONDecoder().decode([String: [[Int]]].self, from: Data(contentsOf: url))
+        #expect(Set(expected.keys) == Set(actual.keys))
+        for (id, colors) in actual {
+            let name = BuiltinLooks.all.first { $0.id.uuidString == id }?.name ?? id
+            let ref = expected[id] ?? []
+            #expect(ref.count == colors.count, "\(name)")
+            for (k, (a, e)) in zip(colors, ref).enumerated() {
+                #expect(maxDiff(a, e) <= 3, "\(name) 色塊 \(k)：實際 \(a) 預期 \(e)")
+            }
+        }
+    }
+}
+
+private extension JSONEncoder {
+    static var sorted: JSONEncoder {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return e
+    }
+}
+
+/// 24 個色塊（Display P3 編碼的 8-bit）：8 階灰、3 個膚色、天空、雲影、樹葉 3 種、路面黃線、紅車架、藍衣、青、紫、洋紅、夕陽橘、水泥牆。
+private let syntheticChart: [Patch] = [
+    (0, 0, 0), (32, 32, 32), (64, 64, 64), (96, 96, 96), (128, 128, 128), (160, 160, 160), (200, 200, 200), (245, 245, 245),
+    (224, 172, 140), (190, 130, 100), (120, 80, 60),
+    (110, 160, 235), (150, 175, 205),
+    (60, 110, 50), (110, 150, 60), (30, 60, 40),
+    (235, 200, 40), (200, 40, 40), (50, 90, 190),
+    (60, 170, 175), (140, 90, 170), (200, 70, 150), (240, 150, 70), (130, 125, 110),
+]
+
+/// 質感歸零後套 100% 渲染，回傳每個色塊中心的 RGB。
+private func render(_ look: Look, chart: [Patch]) -> [[Int]] {
+    var plain = look
+    plain.texture = Texture()
+    let image = patchImage(chart)
+    let out = Renderer().render(image, correction: .neutral, look: plain, application: LookApplication(), delta: nil)
+    return patchColors(out, count: chart.count)
+}
