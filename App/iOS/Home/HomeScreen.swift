@@ -44,7 +44,7 @@ struct HomeScreen: View {
         PhotosPicker(selection: $picked, maxSelectionCount: 200, matching: .images, photoLibrary: .shared()) {
             ZStack {
                 RoundedRectangle(cornerRadius: 32, style: .continuous).fill(
-                    LinearGradient(colors: [Color(white: 0.16), Color(white: 0.06)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    LinearGradient(colors: [Color(white: 0.24), Color(white: 0.13)], startPoint: .topLeading, endPoint: .bottomTrailing))
                 VStack(spacing: 14) {
                     Image(systemName: "photo.on.rectangle.angled").font(.system(size: 48, weight: .light))
                     Text("選照片").font(.system(size: 22, weight: .semibold))

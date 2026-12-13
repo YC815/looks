@@ -55,6 +55,13 @@ final class FlowUITests: XCTestCase {
         return e
     }
 
+    /// 第 n 個內建 Look 的縮圖（0 是「無」）。不依賴 Look 名稱。
+    private func lookTile(_ n: Int) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'look.' AND NOT identifier IN {'look.current','look.modified'}"))
+            .element(boundBy: n)
+    }
+
     private func drag(_ e: XCUIElement, from: CGFloat, to: CGFloat, dy: CGFloat = 0.5) {
         e.coordinate(withNormalizedOffset: CGVector(dx: from, dy: dy))
             .press(forDuration: 0.1, thenDragTo: e.coordinate(withNormalizedOffset: CGVector(dx: to, dy: dy)))
@@ -67,13 +74,15 @@ final class FlowUITests: XCTestCase {
         shot("1 校正")
         next.tap()
 
-        let look = wait("look.青橙")
+        _ = wait("look.current")
+        let look = lookTile(3)
+        XCTAssertTrue(look.waitForExistence(timeout: 20))
         look.tap()
-        shot("2 套上青橙")
-        XCTAssertTrue(el("look.current").label.contains("青橙") || el("look.current").exists)
+        shot("2 套上 Look")
 
         // 滑桿
         el("tool.basic").tap()
+        wait("param.對比").tap()
         let contrast = wait("slider.對比")
         drag(contrast, from: 0.5, to: 0.8)
         XCTAssertNotEqual(contrast.value as? String, "0", "滑桿沒動")
@@ -110,7 +119,9 @@ final class FlowUITests: XCTestCase {
         next.tap()
 
         wait("look.current").tap()
-        wait("look.暖底片").tap()
+        let tile = lookTile(2)
+        XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        tile.tap()
         app.swipeDown(velocity: .fast)
         shot("B2 批次 Look")
         el("top.wall").tap()
@@ -120,7 +131,7 @@ final class FlowUITests: XCTestCase {
 
         el("scope.onlyThis").tap()
         let strength = wait("slider.強度")
-        drag(strength, from: 0.95, to: 0.5)
+        drag(strength, from: 0.7, to: 0.3)
         XCTAssertTrue(el("scope.clear").waitForExistence(timeout: 5), "只改這張沒有留下差異")
         shot("B4 只改這張")
         el("scope.clear").tap()
@@ -129,7 +140,7 @@ final class FlowUITests: XCTestCase {
 
     /// 復原與重做按鈕。
     func testUndoRedo() throws {
-        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "look", "-look", "青橙"])
+        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "look", "-lookIndex", "2"])
         let undo = wait("top.undo")
         el("tool.texture").tap()
         drag(wait("slider.顆粒"), from: 0.1, to: 0.6)

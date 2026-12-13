@@ -26,7 +26,7 @@ struct MasksTool: View {
     private var index: Int? { session.activeLook.masks.firstIndex { $0.kind == session.maskKind } }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ForEach([MaskKind.subject, .background, .sky, .linear, .radial], id: \.self) { kind in
                     if kind != .sky || available(.sky) { typeButton(kind) }
@@ -51,10 +51,15 @@ struct MasksTool: View {
             }
             .foregroundStyle(!available(kind) ? Tokens.Palette.textTertiary.opacity(0.5)
                              : on ? Color.black : Tokens.Palette.textSecondary)
-            .frame(maxWidth: .infinity, minHeight: 52)
+            .frame(maxWidth: .infinity, minHeight: 46)
             .background { if on { RoundedRectangle(cornerRadius: 14).fill(Tokens.Palette.fill) } }
             .overlay(alignment: .topTrailing) {
                 if has { Circle().fill(on ? Color.black : Tokens.Palette.textPrimary).frame(width: 5, height: 5).padding(8) }
+            }
+            .overlay {
+                if !available(kind) && session.current?.analysis != nil {
+                    Capsule().fill(Tokens.Palette.textTertiary).frame(width: 30, height: 2).rotationEffect(.degrees(-40))
+                }
             }
             .contentShape(Rectangle())
         }
@@ -94,51 +99,58 @@ struct MasksTool: View {
 
     @ViewBuilder private func sliders(_ i: Int) -> some View {
         let kind = session.maskKind
-        VStack(spacing: 0) {
-            slider(\.exposure, scale: 100, range: -200...200, "曝光", format: { String(format: "%+.2f", $0 / 100) })
-            slider(\.contrast, scale: 100, range: -100...100, "對比")
-            slider(\.saturation, scale: 100, range: -100...100, "飽和度")
-            slider(\.temperature, scale: 100 / 0.6, range: -100...100, "色溫", gradient: Tokens.Palette.temperature)
-            if kind == .linear || kind == .radial {
-                slider(\.angle, scale: 1, range: -180...180, "角度", format: { "\(Int($0))°" })
-                slider(\.feather, scale: 100, range: 0...100, "羽化")
-            }
-            if kind == .radial { sizeSlider() }
+        let m = session.activeLook.masks[i]
+        var ps: [Param] = [
+            param(m, \.exposure, scale: 100, range: -200...200, "曝光", "plusminus", format: { String(format: "%+.2f", $0 / 100) }),
+            param(m, \.contrast, scale: 100, range: -100...100, "對比", "circle.lefthalf.filled"),
+            param(m, \.saturation, scale: 100, range: -100...100, "飽和", "drop", full: "飽和度"),
+            param(m, \.temperature, scale: 100 / 0.6, range: -100...100, "色溫", "thermometer.medium", gradient: Tokens.Palette.temperature),
+        ]
+        if kind == .linear || kind == .radial {
+            ps.append(param(m, \.angle, scale: 1, range: -180...180, "角度", "rotate.right", format: { "\(Int($0))°" }))
+            ps.append(param(m, \.feather, scale: 100, range: 0...100, "羽化", "circle.lefthalf.striped.horizontal"))
+        }
+        if kind == .radial { ps.append(sizeParam(m)) }
+        return ParamPanel(key: "masks", params: ps)
+    }
+
+    private func param(_ m: MaskAdjustment, _ field: WritableKeyPath<MaskAdjustment, Double>, scale: Double,
+                       range: ClosedRange<Double>, _ name: String, _ icon: String, full: String? = nil,
+                       gradient: [Color]? = nil, format: @escaping (Double) -> String = { String(Int($0.rounded())) }) -> Param {
+        let kind = session.maskKind
+        let neutral = MaskAdjustment(kind: kind)[keyPath: field]
+        return Param(id: name, icon: icon, name: name, modified: abs(m[keyPath: field] - neutral) > 1e-9) {
+            AnyView(PhoneSlider(
+                value: Binding(
+                    get: { (session.activeLook.masks.first(where: { $0.kind == kind })?[keyPath: field] ?? 0) * scale },
+                    set: { v in
+                        session.editLook("mask.\(kind).\(name)") { look in
+                            guard let j = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
+                            look.masks[j][keyPath: field] = v / scale
+                        }
+                        session.pulseArea(hold: .milliseconds(1000))
+                    }),
+                range: range, title: "\(Self.names[kind] ?? "")\(full ?? name)", gradient: gradient, format: format,
+                resetTo: neutral * scale,
+                onEditingChanged: { if !$0 { session.endEditing() } }))
         }
     }
 
-    private func slider(_ field: WritableKeyPath<MaskAdjustment, Double>, scale: Double,
-                        range: ClosedRange<Double>, _ name: String, gradient: [Color]? = nil,
-                        format: @escaping (Double) -> String = { String(Int($0.rounded())) }) -> some View {
+    private func sizeParam(_ m: MaskAdjustment) -> Param {
         let kind = session.maskKind
-        return LooksSlider(
-            value: Binding(
-                get: { (session.activeLook.masks.first(where: { $0.kind == kind })?[keyPath: field] ?? 0) * scale },
-                set: { v in
-                    session.editLook("mask.\(kind).\(name)") { look in
-                        guard let j = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
-                        look.masks[j][keyPath: field] = v / scale
-                    }
-                    session.pulseArea(hold: .milliseconds(1000))
-                }),
-            range: range, label: .name(name), title: "\(Self.names[kind] ?? "")\(name)",
-            gradient: gradient, format: format,
-            onEditingChanged: { if !$0 { session.endEditing() } })
-    }
-
-    private func sizeSlider() -> some View {
-        let kind = session.maskKind
-        return LooksSlider(
-            value: Binding(
-                get: { (session.activeLook.masks.first { $0.kind == kind }?.radiusX ?? 0.35) * 100 },
-                set: { v in
-                    session.editLook("mask.radial.size") { look in
-                        guard let j = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
-                        look.masks[j].radiusX = v / 100; look.masks[j].radiusY = v / 100
-                    }
-                    session.pulseArea(hold: .milliseconds(1000))
-                }),
-            range: 5...100, label: .name("大小"), title: "放射大小",
-            onEditingChanged: { if !$0 { session.endEditing() } })
+        return Param(id: "大小", icon: "circle.dashed.inset.filled", name: "大小", modified: abs(m.radiusX - 0.35) > 1e-9) {
+            AnyView(PhoneSlider(
+                value: Binding(
+                    get: { (session.activeLook.masks.first { $0.kind == kind }?.radiusX ?? 0.35) * 100 },
+                    set: { v in
+                        session.editLook("mask.radial.size") { look in
+                            guard let j = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
+                            look.masks[j].radiusX = v / 100; look.masks[j].radiusY = v / 100
+                        }
+                        session.pulseArea(hold: .milliseconds(1000))
+                    }),
+                range: 5...100, title: "放射大小", resetTo: 35,
+                onEditingChanged: { if !$0 { session.endEditing() } }))
+        }
     }
 }

@@ -97,7 +97,6 @@ struct PanelSlider: View {
     var range: ClosedRange<Double> = -100...100
     var name: String
     var title: String?
-    var icon: String?
     var safe: ClosedRange<Double>?
     var gradient: [Color]?
     var format: (Double) -> String = { String(Int($0.rounded())) }
@@ -105,16 +104,15 @@ struct PanelSlider: View {
     @State private var editing = false
 
     var body: some View {
-        let binding = session.bindLook(path, scale: scale, key: "look.\(name)")
-        LooksSlider(
+        let binding = session.bindLook(path, scale: scale, key: "look.\(title ?? name)")
+        PhoneSlider(
             value: Binding(get: { binding.wrappedValue }, set: { new in
                 let old = binding.wrappedValue
                 binding.wrappedValue = new
                 if editing, (old < 0 && new >= 0) || (old > 0 && new <= 0) { Haptics.snap() }
                 if pulse { session.pulseArea() }
             }),
-            range: range, label: icon.map { .icon($0) } ?? .name(name),
-            title: title ?? name, safeRange: safe, gradient: gradient, format: format,
+            range: range, title: title ?? name, safeRange: safe, gradient: gradient, format: format,
             onEditingChanged: { editing = $0; if !$0 { session.endEditing() } })
     }
 }

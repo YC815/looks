@@ -1,52 +1,39 @@
 import SwiftUI
 import LooksEngine
 
-/// 步驟二：照片（或縮圖牆）在上，Look、旋鈕、工具在下。
+/// 步驟二：照片（或縮圖牆）在上，Look、旋鈕、工具在下。抽屜一律只佔約 150 點，照片至少約 55%。
 struct LookScreen: View {
     let session: EditSession
 
     var body: some View {
-        GeometryReader { geo in
-            VStack(spacing: 8) {
-                stage
-                LookControls(session: session, drawerMax: geo.size.height * 0.5)
-            }
+        VStack(spacing: 6) {
+            if session.isBatch && session.showWall { PhoneWall(session: session) } else { PhotoStage(session: session) }
+            LookControls(session: session)
         }
         .padding(.bottom, 2)
-    }
-
-    @ViewBuilder private var stage: some View {
-        if session.isBatch && session.showWall {
-            PhoneWall(session: session)
-        } else {
-            VStack(spacing: 6) {
-                PhotoStage(session: session)
-                if session.isBatch && !session.representativeIDs.isEmpty { PhoneRepStrip(session: session) }
-            }
-        }
     }
 }
 
 /// 底部：抽屜（Look 列加旋鈕，或目前工具的面板）加工具列。
+/// 批次多一列：代表照與「只改這張」。
 struct LookControls: View {
     let session: EditSession
-    var drawerMax: CGFloat
     @State private var group: Int?
     @State private var picker = false
 
     var body: some View {
         @Bindable var s = session
-        VStack(spacing: 8) {
-            VStack(spacing: 6) {
+        VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 if session.isBatch { scopeRow }
                 if let tool = session.tool {
-                    FittedScroll(maxHeight: drawerMax) { panel(tool).padding(.bottom, 2) }
+                    panel(tool)
                 } else {
                     lookRow
                     knobs
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
+            .padding(.horizontal, 10).padding(.vertical, 8)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .padding(.horizontal, 8)
             LooksToolBar(selection: $s.tool, modified: session.phoneModifiedTools)
@@ -73,21 +60,24 @@ struct LookControls: View {
 
     @ViewBuilder private var lookRow: some View {
         if session.isBatch {
-            Button { picker = true } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "camera.filters").font(.system(size: 15))
-                    Text(lookName).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                    if session.lookModified { modifiedMark }
-                    Spacer()
-                    Image(systemName: "chevron.up").font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Tokens.Palette.textTertiary)
+            HStack(spacing: 8) {
+                Button { picker = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "camera.filters").font(.system(size: 15))
+                        Text(lookName).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        if session.lookModified { modifiedMark }
+                    }
+                    .foregroundStyle(Tokens.Palette.textPrimary)
+                    .padding(.horizontal, 12).frame(height: 40).fixedSize()
+                    .background(Capsule().fill(Color.white.opacity(0.1)))
+                    .contentShape(Capsule())
                 }
-                .foregroundStyle(Tokens.Palette.textPrimary)
-                .padding(.horizontal, 6).frame(height: Tokens.Size.touch).contentShape(Rectangle())
+                .buttonStyle(.plain).layoutPriority(1)
+                .accessibilityLabel("Look").accessibilityValue(lookName)
+                .accessibilityIdentifier("look.current")
+                groupRow
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Look").accessibilityValue(lookName)
-            .accessibilityIdentifier("look.current")
         } else {
             LookStrip(session: session, onPick: {})
         }
@@ -103,42 +93,46 @@ struct LookControls: View {
 
     // MARK: 對象
 
-    @ViewBuilder private var scopeRow: some View {
-        VStack(spacing: 6) {
-            groupRow
-            HStack(spacing: 8) {
-                Button { session.onlyThisPhoto.toggle(); Haptics.snap() } label: {
-                    Label("只改這張", systemImage: "person.crop.square")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(session.onlyThisPhoto ? Color.black : Tokens.Palette.textSecondary)
-                        .padding(.horizontal, 12).frame(height: 34)
-                        .background(Capsule().fill(session.onlyThisPhoto ? Tokens.Palette.fill : Color.white.opacity(0.1)))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("只改這張")
-                .accessibilityAddTraits(session.onlyThisPhoto ? .isSelected : [])
-                .accessibilityIdentifier("scope.onlyThis")
-                if let id = session.currentID, session.isEdited(id) {
-                    Button { session.clearDelta([id]) } label: {
-                        Label("清除", systemImage: "xmark.circle").font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Tokens.Palette.textSecondary)
-                            .padding(.horizontal, 10).frame(height: 34).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("清掉差異").accessibilityIdentifier("scope.clear")
-                }
-                Spacer()
-                if session.tool != nil { Text(lookName).font(.system(size: 13)).foregroundStyle(Tokens.Palette.textTertiary) }
+    /// 代表照（點了換主照片）加「只改這張」與清除差異。
+    private var scopeRow: some View {
+        HStack(spacing: 8) {
+            PhoneRepStrip(session: session)
+            if let id = session.currentID, session.isEdited(id) {
+                scopeButton("xmark.circle", "清掉差異", id: "scope.clear", on: false) { session.clearDelta([id]) }
             }
+            Button { session.onlyThisPhoto.toggle(); Haptics.snap() } label: {
+                Label("只改這張", systemImage: "person.crop.square").font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(session.onlyThisPhoto ? Color.black : Tokens.Palette.textSecondary)
+                    .padding(.horizontal, 12).frame(height: 40)
+                    .background(Capsule().fill(session.onlyThisPhoto ? Tokens.Palette.fill : Color.white.opacity(0.1)))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("只改這張")
+            .accessibilityAddTraits(session.onlyThisPhoto ? .isSelected : [])
+            .accessibilityIdentifier("scope.onlyThis")
         }
+    }
+
+    private func scopeButton(_ symbol: String, _ label: String, id: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .medium))
+                .foregroundStyle(on ? Color.black : Tokens.Palette.textSecondary)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(on ? Tokens.Palette.fill : Color.white.opacity(0.1)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(id)
     }
 
     @ViewBuilder private var groupRow: some View {
         let groups = session.state.groups
         if groups.count > 1 {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     ForEach(Array(groups.enumerated()), id: \.offset) { i, g in
                         Button { withAnimation(Tokens.Motion.fade) { group = group == i ? nil : i } } label: {
                             GroupChip(symbol: g.symbol, count: g.photoIDs.count,
@@ -154,18 +148,24 @@ struct LookControls: View {
     // MARK: 旋鈕
 
     @ViewBuilder private var knobs: some View {
+        let end: (Bool) -> Void = { if !$0 { session.endEditing() } }
         if let g = group, session.state.groups.indices.contains(g) {
-            LooksSlider(value: session.groupStrengthBinding(g), range: 0...100, label: .icon("dial.low"), title: "組強度",
-                        format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: { if !$0 { session.endEditing() } })
+            PhoneSlider(value: session.groupStrengthBinding(g), range: 0...100, title: "組強度",
+                        format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: end)
         } else {
-            VStack(spacing: 0) {
-                LooksSlider(value: session.knobBinding(.strength), range: 0...100, label: .icon("dial.low"), title: "強度",
-                            format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: { if !$0 { session.endEditing() } })
-                LooksSlider(value: session.knobBinding(.warmth), label: .icon("thermometer.medium"), title: "冷暖",
-                            gradient: Tokens.Palette.temperature, onEditingChanged: { if !$0 { session.endEditing() } })
-                LooksSlider(value: session.knobBinding(.brightness), label: .icon("circle.lefthalf.filled"), title: "明暗",
-                            onEditingChanged: { if !$0 { session.endEditing() } })
-            }
+            ParamPanel(key: "knobs", params: [
+                Param(id: "強度", icon: "dial.low", name: "強度", modified: session.knob(.strength) < 99.5) {
+                    AnyView(PhoneSlider(value: session.knobBinding(.strength), range: 0...100, title: "強度",
+                                        format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: end))
+                },
+                Param(id: "冷暖", icon: "thermometer.medium", name: "冷暖", modified: abs(session.knob(.warmth)) > 0.5) {
+                    AnyView(PhoneSlider(value: session.knobBinding(.warmth), title: "冷暖",
+                                        gradient: Tokens.Palette.temperature, onEditingChanged: end))
+                },
+                Param(id: "明暗", icon: "circle.lefthalf.filled", name: "明暗", modified: abs(session.knob(.brightness)) > 0.5) {
+                    AnyView(PhoneSlider(value: session.knobBinding(.brightness), title: "明暗", onEditingChanged: end))
+                },
+            ])
             .disabled(!session.knobsEnabled)
             .opacity(session.knobsEnabled ? 1 : 0.4)
         }

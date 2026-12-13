@@ -11,6 +11,8 @@ final class PhoneFlow {
     var importError: String?
     /// 批次校正時使用者實際點進去看過的照片。
     var seen: Set<UUID> = []
+    /// 各工具目前選的參數（抽屜只顯示這一根滑桿）。
+    var param: [String: String] = [:]
 
     func isLookEdit(_ s: EditSession) -> Bool { lookEditSessionID == s.id }
 

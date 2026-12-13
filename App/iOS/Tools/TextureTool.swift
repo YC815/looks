@@ -5,12 +5,11 @@ struct TextureTool: View {
     let session: EditSession
 
     var body: some View {
-        VStack(spacing: 0) {
-            PanelSlider(session: session, path: \.texture.grain, range: 0...100, name: "顆粒", safe: 0...50)
-            PanelSlider(session: session, path: \.texture.vignette, name: "暗角", safe: -60...30)
-            PanelSlider(session: session, path: \.texture.clarity, range: -50...50, name: "清晰度", safe: -20...30)
-            PanelSlider(session: session, path: \.texture.dehaze, range: 0...50, name: "去霧", safe: 0...30)
-        }
-        .accessibilityElement(children: .contain).accessibilityIdentifier("panel.texture")
+        ParamPanel(key: "texture", params: [
+            .look(session, \.texture.grain, "顆粒", icon: "circle.dotted", range: 0...100, safe: 0...50),
+            .look(session, \.texture.vignette, "暗角", icon: "circle.dashed", safe: -60...30),
+            .look(session, \.texture.clarity, "清晰", icon: "triangle", range: -50...50, safe: -20...30, title: "清晰度"),
+            .look(session, \.texture.dehaze, "去霧", icon: "cloud.fog", range: 0...50, safe: 0...30),
+        ])
     }
 }

@@ -90,10 +90,10 @@ struct PhoneRepStrip: View {
                     if let e = session.entry(id) { cell(e) }
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 2)
         }
-        .frame(height: 58)
+        .scrollClipDisabled()
+        .frame(height: 44)
     }
 
     private func cell(_ e: PhotoEntry) -> some View {
@@ -106,7 +106,7 @@ struct PhoneRepStrip: View {
                     Rectangle().fill(Tokens.Palette.surface)
                 }
             }
-            .frame(width: e.isPortrait ? 42 : 72, height: 54)
+            .frame(width: e.isPortrait ? 34 : 58, height: 44)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? Color.white : Tokens.Palette.hairline, lineWidth: selected ? 2.5 : 1))
             .overlay(alignment: .topTrailing) {
