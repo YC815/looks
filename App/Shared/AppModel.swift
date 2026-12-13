@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import Foundation
 import LooksEngine
 import Observation
@@ -33,8 +34,13 @@ final class AppModel {
         self.store = store
         self.launch = launch
         unfinished = store.read()
+        if let cg = ThumbnailCodec.read(Self.sampleURL) { sample = SampleImage(image: CIImage(cgImage: cg)) }
         library.refreshThumbnails(sample: sample)
         if launch.isActive { open(urls: launch.open, applying: launch) }
+    }
+
+    static var sampleURL: URL {
+        SessionStore.defaultURL.deletingLastPathComponent().appendingPathComponent("sample.png")
     }
 
     // MARK: 開啟與關閉
@@ -91,6 +97,9 @@ final class AppModel {
                 try? await Task.sleep(for: .milliseconds(500))
                 if let e = s.photos.first(where: { $0.status == .ready }), let sample = e.sample {
                     self?.sample = sample
+                    if let cg = RenderEngine.shared.cgImage(sample.image), let data = ThumbnailCodec.png(cg) {
+                        try? data.write(to: Self.sampleURL)
+                    }
                     self?.library.refreshThumbnails(sample: sample, force: true)
                     return
                 }
