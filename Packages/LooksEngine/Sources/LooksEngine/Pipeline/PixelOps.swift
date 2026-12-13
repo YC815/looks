@@ -183,11 +183,9 @@ enum PixelOps {
     static func baseLUT(_ lut: CubeLUT, strength: Double) -> PixelFunc? {
         let s = Float(min(max(strength, 0), 1))
         guard s > 0, lut.size > 1, lut.data.count == lut.size * lut.size * lut.size * 3 else { return nil }
-        let lo = RGB(lut.domainMin), hi = RGB(lut.domainMax)
         return { c in
             let e = PipelineColor.encode(c)
-            let u = simd_clamp((e - lo) / (hi - lo), RGB(repeating: 0), RGB(repeating: 1))
-            let out = PipelineColor.decode(lut.sample(u))
+            let out = PipelineColor.decode(lut.sample(e))
             if s >= 1 { return out }
             let a = PipelineColor.toOklab(c), b = PipelineColor.toOklab(out)
             return PipelineColor.fromOklab(a + (b - a) * s)
@@ -206,25 +204,3 @@ enum PixelOps {
     }
 }
 
-
-extension CubeLUT {
-    /// 三線性取樣。`u` 為 0...1 的正規化座標。
-    func sample(_ u: SIMD3<Float>) -> SIMD3<Float> {
-        let n = size
-        let p = u * Float(n - 1)
-        let i0 = SIMD3<Int>(Int(p.x), Int(p.y), Int(p.z))
-        let i1 = SIMD3<Int>(min(i0.x + 1, n - 1), min(i0.y + 1, n - 1), min(i0.z + 1, n - 1))
-        let f = p - SIMD3<Float>(Float(i0.x), Float(i0.y), Float(i0.z))
-        func at(_ r: Int, _ g: Int, _ b: Int) -> SIMD3<Float> {
-            let i = ((b * n + g) * n + r) * 3
-            return SIMD3(data[i], data[i + 1], data[i + 2])
-        }
-        let c00 = at(i0.x, i0.y, i0.z) * (1 - f.x) + at(i1.x, i0.y, i0.z) * f.x
-        let c10 = at(i0.x, i1.y, i0.z) * (1 - f.x) + at(i1.x, i1.y, i0.z) * f.x
-        let c01 = at(i0.x, i0.y, i1.z) * (1 - f.x) + at(i1.x, i0.y, i1.z) * f.x
-        let c11 = at(i0.x, i1.y, i1.z) * (1 - f.x) + at(i1.x, i1.y, i1.z) * f.x
-        let c0 = c00 * (1 - f.y) + c10 * f.y
-        let c1 = c01 * (1 - f.y) + c11 * f.y
-        return c0 * (1 - f.z) + c1 * f.z
-    }
-}

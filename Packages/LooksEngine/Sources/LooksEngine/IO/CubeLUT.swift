@@ -96,13 +96,18 @@ extension CubeLUT {
         return CubeLUT(title: title, size: size, data: data)
     }
 
-    /// 三線性查表。輸入為查色表 domain 內的值，超出範圍夾住。
+    /// 三線性查表（向量版）。見 `sample(_:_:_:)`。
+    public func sample(_ rgb: SIMD3<Float>) -> SIMD3<Float> { sample(rgb.x, rgb.y, rgb.z) }
+
+    /// 三線性查表。輸入為 sRGB 編碼值（查色表 domain 內的值），超出範圍或 NaN 夾住。
+    /// `data` 紅色變動最快。Capture 與 Pipeline 共用這一個實作。
     public func sample(_ r: Float, _ g: Float, _ b: Float) -> SIMD3<Float> {
         let n = size
         let last = Float(n - 1)
         func axis(_ v: Float, _ k: Int) -> (Int, Float) {
             let span = domainMax[k] - domainMin[k]
-            let u = min(max((v - domainMin[k]) / span, 0), 1) * last
+            let t = (v - domainMin[k]) / span
+            let u = (t.isNaN ? 0 : min(max(t, 0), 1)) * last
             let i = min(Int(u), n - 2)
             return (i, u - Float(i))
         }

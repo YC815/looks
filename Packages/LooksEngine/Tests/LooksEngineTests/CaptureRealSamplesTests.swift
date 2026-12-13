@@ -4,21 +4,10 @@ import Testing
 @testable import LooksEngine
 
 /// 用 `samples/references` 的真實參考圖試跑。資料夾不存在（例如別台機器）就略過。
-private let referencesFolder = URL(fileURLWithPath: "/Users/yushunchen/.z/pr/color-coach/samples/references")
-
-private func summary(_ look: Look) -> String {
-    func f(_ v: Double) -> String { String(format: "%+.2f", v) }
-    let m = look.mixer
-    let bands = [m.red, m.orange, m.yellow, m.green, m.aqua, m.blue, m.purple, m.magenta]
-    let g = look.grading
-    return "sat=\(f(look.basic.saturation)) blacks=\(f(look.basic.blacks)) " +
-        "curve=[\(look.curves.luma.map { String(format: "%.2f>%.2f", $0.x, $0.y) }.joined(separator: " "))] " +
-        "wheels=S(\(Int(g.shadows.hue))°,\(String(format: "%.2f", g.shadows.amount))) " +
-        "M(\(Int(g.midtones.hue))°,\(String(format: "%.2f", g.midtones.amount))) " +
-        "H(\(Int(g.highlights.hue))°,\(String(format: "%.2f", g.highlights.amount))) " +
-        "mixerSat=[\(bands.map { f($0.saturation) }.joined(separator: " "))] " +
-        "mixerHue=[\(bands.map { f($0.hue) }.joined(separator: " "))]"
-}
+private let samplesRoot = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("samples")
+private let referencesFolder = samplesRoot.appendingPathComponent("references")
 
 private func numbers(_ look: Look) -> [Double] {
     let m = look.mixer
@@ -35,13 +24,12 @@ struct RealReferenceTests {
         var all: [Double] = []
         for url in urls {
             let look = try SimilarLook.fit(reference: try ImageLoader.load(url), name: url.lastPathComponent)
-            print("REF \(url.lastPathComponent): \(summary(look))")
+            print("REF \(url.lastPathComponent)")
             #expect(SimilarLook.violations(look).isEmpty)
             all += numbers(look)
         }
         let atBounds = all.filter { abs($0) >= 0.999 }.count
         let nearZero = all.filter { abs($0) < 0.02 }.count
-        print("REF 全部參數 \(all.count) 個：貼界 \(atBounds)，接近 0 \(nearZero)")
         #expect(Double(atBounds) / Double(all.count) < 0.2)
         #expect(Double(nearZero) / Double(all.count) < 0.8)
     }
@@ -49,7 +37,7 @@ struct RealReferenceTests {
     /// `IMG_8098.JPG` 與 `IMG_8098 2.JPG` 位元組完全相同（md5 一致），不能當成對資料；
     /// 這裡改用真實照片當「前」圖、測試轉換的結果當「後」圖，擬合後套到另一張真實照片。
     @Test func pairedFitOnRealPhotos() throws {
-        let folder = URL(fileURLWithPath: "/Users/yushunchen/.z/pr/color-coach/samples/photos")
+        let folder = samplesRoot.appendingPathComponent("photos")
         guard let urls = try? ImageLoader.imageURLs(in: folder), urls.count >= 2 else { return }
         func small(_ url: URL) throws -> CIImage {
             let img = try ImageLoader.load(url)
@@ -59,11 +47,11 @@ struct RealReferenceTests {
         }
         let before = try small(urls[0])
         let (lut, r) = try PairedFit.fit(pairs: [(before, try apply(testTransform, to: before))])
-        print("REALPAIR 留一 mean=\(r.leaveOutMeanDeltaE) p95=\(r.leaveOutP95DeltaE) 訓練=\(r.trainMeanDeltaE) 涵蓋=\(r.coverage)")
+        #expect(r.leaveOutMeanDeltaE.isFinite)
         let other = try small(urls[1])
         let src = try readPixels(other), truth = try readPixels(try apply(testTransform, to: other))
         var total: Float = 0
         for i in 0..<(src.width * src.height) { total += ColorMath.deltaE(lut.sample(src.pixel(i)), truth.pixel(i)) }
-        print("REALPAIR 套到另一張真實照片平均色差 = \(total / Float(src.width * src.height))")
+        #expect(total.isFinite)
     }
 }

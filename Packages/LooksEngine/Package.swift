@@ -11,6 +11,7 @@ let package = Package(
     targets: [
         .target(name: "LooksEngine"),
         .executableTarget(name: "looks", dependencies: ["LooksEngine"]),
-        .testTarget(name: "LooksEngineTests", dependencies: ["LooksEngine"]),
+        .testTarget(name: "LooksEngineTests", dependencies: ["LooksEngine"],
+                resources: [.copy("Fixtures")]),
     ]
 )
