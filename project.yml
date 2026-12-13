@@ -33,6 +33,41 @@ targets:
         UILaunchScreen: {}
         NSPhotoLibraryUsageDescription: Looks 需要讀取你的照片，才能讓你選擇要調色的照片。
         NSPhotoLibraryAddUsageDescription: Looks 需要權限，才能把調色後的照片另存到你的照片庫。
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Look
+            LSHandlerRank: Owner
+            LSItemContentTypes: [app.looks.look]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: app.looks.look
+            UTTypeDescription: Look
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [look]
+  Looks-iOSTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [App/iOSTests]
+    dependencies:
+      - target: Looks-iOS
+      - package: LooksEngine
+        product: LooksEngine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.looks.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Looks-iOS.app/Looks-iOS"
+  Looks-iOSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [App/iOSUITests]
+    dependencies:
+      - target: Looks-iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.looks.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
   Looks-macOS:
     type: application
     platform: macOS
@@ -67,6 +102,10 @@ schemes:
     build:
       targets:
         Looks-iOS: all
+    run:
+      config: Release
+    test:
+      targets: [Looks-iOSTests, Looks-iOSUITests]
   Looks-macOS:
     build:
       targets:

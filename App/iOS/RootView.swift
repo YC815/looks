@@ -3,36 +3,41 @@ import LooksEngine
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    private let columns = [GridItem(.adaptive(minimum: 140), spacing: 12)]
+    @State private var flow = PhoneFlow()
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Button {
-                        // TODO: PhotosPicker
-                    } label: {
-                        Label("選照片", systemImage: "photo.on.rectangle")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-
-                    Text("我的 Look").font(.headline)
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(model.library.all) { look in
-                            RoundedRectangle(cornerRadius: 16)
-                                .fill(.quaternary)
-                                .aspectRatio(1, contentMode: .fit)
-                                .overlay(alignment: .bottomLeading) {
-                                    Text(look.name).font(.subheadline).padding(10)
-                                }
-                        }
-                    }
-                }
-                .padding()
+        @Bindable var model = model
+        ZStack {
+            if let session = model.session {
+                EditorScreen(session: session)
+                    .looksDarkSurface()
+                    .id(session.id)
+                    .transition(.opacity)
+            } else {
+                HomeScreen()
+                    .transition(.opacity)
             }
-            .navigationTitle("Looks")
+        }
+        .animation(Tokens.Motion.fade, value: model.session?.id)
+        .environment(flow)
+        .sheet(item: $model.sheet) { sheet in
+            switch sheet {
+            case .lookDetail(let id): LookDetailSheet(lookID: id)
+            case .newLook: NewLookSheet()
+            case .saveLook: SaveLookSheet()
+            }
+        }
+        .environment(\.locale, Locale(identifier: "zh-Hant"))
+        .onOpenURL { url in
+            if url.pathExtension == LookFile.fileExtension, let item = try? model.library.importFile(url) {
+                model.library.refreshThumbnails(sample: model.sample)
+                model.sheet = .lookDetail(item.id)
+            }
+        }
+        .task {
+            let keep = Set(model.unfinished?.photos.map(\.path) ?? [])
+                .union(model.session?.photos.map(\.url.path) ?? [])
+            PhotoImporter.cleanup(keeping: keep)
         }
     }
 }
