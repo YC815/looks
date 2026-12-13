@@ -9,7 +9,7 @@ struct PhotoThumb: View {
     var height: CGFloat? = nil
 
     var body: some View {
-        ZStack {
+        Color.clear.aspectRatio(4 / 3, contentMode: .fit).overlay { ZStack {
             Rectangle().fill(Tokens.Palette.surface)
             if let img = session.preview.thumbs[entry.id] {
                 Image(decorative: img, scale: 1).resizable().scaledToFill()
@@ -19,8 +19,7 @@ struct PhotoThumb: View {
             } else {
                 ProgressView().controlSize(.small)
             }
-        }
-        .aspectRatio(4 / 3, contentMode: .fit)
+        }.clipped() }
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10)
             .stroke(selected ? Color.white : Tokens.Palette.hairline, lineWidth: selected ? 2.5 : 1))
