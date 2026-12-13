@@ -13,5 +13,9 @@ struct LooksApp: App {
                     .environment(model)
             }
         }
+        #if os(macOS)
+        .defaultSize(width: 1360, height: 860)
+        .commands { LooksCommands(model: model) }
+        #endif
     }
 }

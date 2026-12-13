@@ -6,24 +6,30 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView {
-            List(model.photoNames, id: \.self, selection: $model.selectedPhoto) { name in
-                Label(name, systemImage: "photo")
+        ZStack {
+            if let session = model.session {
+                EditorView(session: session)
+                    .looksDarkSurface()
+                    .id(session.id)
+            } else {
+                HomeView()
             }
-            .navigationTitle("Looks")
-        } content: {
-            ContentUnavailableView("選一張照片", systemImage: "photo")
-        } detail: {
-            Form {
-                Section("Look") {
-                    Text(model.looks.first?.name ?? "無")
-                }
-                Section("調整") {
-                    Text("檢閱器（尚未實作）").foregroundStyle(.secondary)
-                }
-            }
-            .formStyle(.grouped)
         }
-        .frame(minWidth: 900, minHeight: 560)
+        .frame(minWidth: 1100, minHeight: 700)
+        .sheet(item: $model.sheet) { sheet in
+            switch sheet {
+            case .lookDetail(let id): LookDetailView(lookID: id)
+            case .newLook: NewLookView()
+            case .saveLook: SaveLookView()
+            }
+        }
+    }
+}
+
+extension EditSession {
+    func exportToChosenFolder() {
+        guard let folder = FilePicker.chooseFolder() else { return }
+        step = .export
+        beginExport(directory: folder)
     }
 }
