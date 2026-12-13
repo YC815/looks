@@ -138,9 +138,6 @@ public enum PairedFit {
     }
 }
 
-extension CubeLUT {
-    public func sample(_ rgb: SIMD3<Float>) -> SIMD3<Float> { sample(rgb.x, rgb.y, rgb.z) }
-}
 
 // MARK: - 最小平方系統
 
