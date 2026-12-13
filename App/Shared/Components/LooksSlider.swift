@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// 左側標籤：圖示或短名稱。
 enum SliderLabel: Equatable {
@@ -51,6 +54,7 @@ struct LooksSlider: View {
         .focused($focused)
         .focusEffectDisabled()
         .onKeyPress(phases: [.down, .repeat]) { press in handleKey(press) }
+        .onChange(of: focused) { SliderFocus.active = $1 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(format(value))
@@ -106,8 +110,17 @@ struct LooksSlider: View {
 
     private var resetValue: Double { resetTo ?? (range.contains(0) ? 0 : range.lowerBound) }
 
+    /// Mac 預設不畫焦點環（啟動時第一根滑桿自動拿到焦點，會像被選中）；開了「全鍵盤操作」才畫。
+    private var showsFocusRing: Bool {
+        #if os(macOS)
+        NSApplication.shared.isFullKeyboardAccessEnabled
+        #else
+        true
+        #endif
+    }
+
     @ViewBuilder private func focusRing(x: CGFloat, height: CGFloat) -> some View {
-        if focused {
+        if focused && showsFocusRing {
             Circle().stroke(Tokens.Palette.textSecondary, lineWidth: 1.5)
                 .frame(width: Tokens.Size.thumb + 8, height: Tokens.Size.thumb + 8)
                 .position(x: x, y: height / 2)
@@ -198,3 +211,7 @@ struct LooksSlider: View {
         return .handled
     }
 }
+
+/// 有滑桿拿著鍵盤焦點時為 true。Mac 的全域方向鍵（換張）據此讓路。
+@MainActor
+enum SliderFocus { static var active = false }

@@ -11,11 +11,14 @@ struct LooksCommands: Commands {
                 .keyboardShortcut("z", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .newItem) {
-            Button("開啟照片…") {
+            Button(model.session == nil ? "開啟照片…" : "加入照片…") {
                 let urls = FilePicker.openPhotos()
-                if !urls.isEmpty { model.open(urls: urls) }
+                if !urls.isEmpty { model.addToSession(urls: urls) }
             }
             .keyboardShortcut("o", modifiers: .command)
+            Button("匯入 Look…") {
+                if let url = FilePicker.open(types: [.lookFile]) { model.importLooks([url]) }
+            }
             Button("存檔") { model.startExport() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model.session == nil)

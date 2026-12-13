@@ -21,6 +21,7 @@ final class EditSession {
     var reviewed: Set<UUID> = []
     private(set) var representativeIDs: [UUID] = []
     var onlyThisPhoto = false
+    @ObservationIgnored private var reviewTask: Task<Void, Never>?
     var showWall = false
     var holdMode: HoldMode = .none { didSet { if holdMode != oldValue { scheduleRender() } } }
     private(set) var lookModified = false
@@ -36,6 +37,8 @@ final class EditSession {
     var wheelZone = 1
     var maskKind: MaskKind = .subject
     var probeX: Double?
+    /// 游標下的色帶（混色工具開著時）。
+    var hoverBand: ColorBand?
     var basicPage = 0
 
     let library: LookLibrary
@@ -325,6 +328,17 @@ final class EditSession {
         endEditing()
     }
 
+    /// 加照片進這一批。已有的不重複加；分組重算，其餘（校正、Look、單張例外）保留。
+    func addPhotos(_ urls: [URL]) {
+        let known = Set(photos.map(\.url))
+        let fresh = urls.filter { !known.contains($0) }.map { PhotoEntry(url: $0) }
+        guard !fresh.isEmpty else { return }
+        photos.append(contentsOf: fresh)
+        replaceState { $0.groups = [] }
+        analysisTask = nil
+        startAnalysis()
+    }
+
     func removePhotos(_ ids: Set<UUID>) {
         guard photos.count - ids.count >= 1 else { return }
         photos.removeAll { ids.contains($0.id) }
@@ -349,12 +363,24 @@ final class EditSession {
     }
 
     private func currentChanged(from old: UUID?) {
-        if step == .correction, let old { reviewed.insert(old) }
+        markReviewedAfterDwell()
+        onlyThisPhoto = false
         probeX = nil
         canvasState.scale = 1
         canvasState.offset = .zero
         scheduleRender()
         scheduleSave()
+    }
+
+    /// 步驟一停在同一張超過 1.2 秒才算「看過」；快速翻過去不算。
+    private func markReviewedAfterDwell() {
+        reviewTask?.cancel()
+        guard step == .correction, let id = currentID else { return }
+        reviewTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled, let self, self.step == .correction, self.currentID == id else { return }
+            self.reviewed.insert(id)
+        }
     }
 
     private func toolChanged() {

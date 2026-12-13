@@ -48,19 +48,7 @@ struct ThumbnailWall: View {
     }
 
     private func cell(_ e: PhotoEntry) -> some View {
-        let selected = session.selection.contains(e.id)
-        return VStack(spacing: 4) {
-            PhotoThumb(session: session, entry: e, selected: selected)
-            if e.needsReview, let flag = e.reason {
-                FlagBadge(text: flag.label, symbol: flag.symbol, tone: flag.isCaution ? .caution : .info)
-            }
-        }
-        .onTapGesture(count: 2) {
-            session.select(e.id)
-            session.showWall = false
-        }
-        .onTapGesture { click(e) }
-        .photoMenu(session, selected ? session.selection : [e.id])
+        WallCell(session: session, entry: e, onClick: click)
     }
 
     private func click(_ e: PhotoEntry) {
@@ -98,5 +86,28 @@ struct ThumbnailWall: View {
             Image(systemName: "square.grid.2x2").font(.system(size: 13)).foregroundStyle(Tokens.Palette.textTertiary)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+}
+
+/// 一格自己讀選取狀態，換選取時只有它自己重繪。
+private struct WallCell: View {
+    let session: EditSession
+    let entry: PhotoEntry
+    let onClick: (PhotoEntry) -> Void
+
+    var body: some View {
+        let selected = session.selection.contains(entry.id)
+        VStack(spacing: 4) {
+            PhotoThumb(session: session, entry: entry, selected: selected)
+            if entry.needsReview, let flag = entry.reason {
+                FlagBadge(text: flag.label, symbol: flag.symbol, tone: flag.isCaution ? .caution : .info)
+            }
+        }
+        .onTapGesture(count: 2) {
+            session.select(entry.id)
+            session.showWall = false
+        }
+        .onTapGesture { onClick(entry) }
+        .photoMenu(session, selected ? session.selection : [entry.id])
     }
 }

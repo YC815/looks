@@ -4,7 +4,6 @@ import LooksEngine
 struct EditorView: View {
     let session: EditSession
     @Environment(AppModel.self) private var model
-    @FocusState private var focused: Bool
 
     private var showsFilmstrip: Bool { session.isBatch && !session.showWall && session.step != .export }
 
@@ -24,11 +23,11 @@ struct EditorView: View {
         .navigationTitle(session.current?.name ?? "Looks")
         .navigationSubtitle(session.isBatch ? "\(session.photos.count) 張" : "")
         .toolbar { EditorToolbar(session: session) }
-        .focusable()
-        .focused($focused)
-        .focusEffectDisabled()
-        .onKeyPress(phases: [.down, .up, .repeat]) { handle($0) }
-        .onAppear { focused = true }
+        .modifier(KeyMonitor { handleKey($0) })
+        .dropDestination(for: URL.self) { urls, _ in
+            model.addToSession(urls: urls)
+            return true
+        }
         .task { session.scheduleRender() }
     }
 
@@ -43,33 +42,67 @@ struct EditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func handle(_ press: KeyPress) -> KeyPress.Result {
-        let chars = press.characters
-        if chars == "\\" || chars == "|" {
-            switch press.phase {
-            case .down: session.holdMode = (session.step == .look && chars == "\\") ? .noLook : .original
+    private enum Phase { case down, up, repeating }
+
+    /// 全域鍵盤：不依賴 SwiftUI 焦點（點過面板後焦點會跑掉，鍵就失效）。
+    /// 輸入框、對話框開著時不攔。方向鍵留給拿到焦點的滑桿，沒人接才換張。
+    private func handleKey(_ event: NSEvent) -> Bool {
+        guard let window = NSApp.keyWindow, window.sheetParent == nil,
+              !(window.firstResponder is NSText) else { return false }
+        let phase: Phase = event.type == .keyUp ? .up : (event.isARepeat ? .repeating : .down)
+        let key = event.keyCode
+        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if key == Key.backslash {
+            switch phase {
+            case .down: session.holdMode = (session.step == .look && !mods.contains(.shift)) ? .noLook : .original
             case .up: session.holdMode = .none
-            default: break
+            case .repeating: break
             }
-            return .handled
+            return true
         }
-        guard press.phase != .up, press.modifiers.subtracting(.numericPad).isEmpty else { return .ignored }
-        switch press.key {
-        case .leftArrow: session.move(by: -1); return .handled
-        case .rightArrow: session.move(by: 1); return .handled
-        default: break
+        guard phase != .up else { return false }
+        if key == Key.left || key == Key.right, mods.isEmpty, !SliderFocus.active {
+            session.move(by: key == Key.left ? -1 : 1)
+            return true
         }
-        if press.phase == .repeat { return .ignored }
-        if let n = Int(chars), (1...6).contains(n), session.step == .look {
-            let tool = EditTool.allCases[n - 1]
+        guard phase == .down, mods.isEmpty else { return false }
+        if let n = Key.digits.firstIndex(of: key), session.step == .look {
+            let tool = EditTool.allCases[n]
             session.tool = session.tool == tool ? nil : tool
-            return .handled
+            return true
         }
-        if chars.lowercased() == "g", session.isBatch, session.step != .export {
+        if key == Key.g, session.isBatch, session.step != .export {
             session.showWall.toggle()
-            return .handled
+            return true
         }
-        return .ignored
+        return false
+    }
+
+    /// 實體按鍵碼。不看字元：中文注音輸入法下 G、數字列打出來是注音符號。
+    private enum Key {
+        static let left: UInt16 = 123, right: UInt16 = 124, backslash: UInt16 = 42, g: UInt16 = 5
+        static let digits: [UInt16] = [18, 19, 20, 21, 23, 22]
+    }
+}
+
+/// 在視窗存在期間掛一個本機鍵盤監聽。
+private struct KeyMonitor: ViewModifier {
+    let handler: (NSEvent) -> Bool
+    @State private var token = Token()
+
+    final class Token { var monitor: Any? }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                token.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+                    handler(event) ? nil : event
+                }
+            }
+            .onDisappear {
+                if let m = token.monitor { NSEvent.removeMonitor(m) }
+                token.monitor = nil
+            }
     }
 }
 

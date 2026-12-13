@@ -37,8 +37,8 @@ final class EditCoreTests: XCTestCase {
     func testDeltaSurvivesBatchStrengthChange() {
         let s = session()
         let id = s.photos[1].id
-        s.onlyThisPhoto = true
         s.select(id)
+        s.onlyThisPhoto = true
         s.setKnob(.strength, 60)
         XCTAssertEqual(s.state.effectiveApplication(for: id).strength, 0.6, accuracy: 1e-9)
         s.onlyThisPhoto = false
@@ -47,6 +47,19 @@ final class EditCoreTests: XCTestCase {
         XCTAssertEqual(delta, -0.4, accuracy: 1e-9)
         XCTAssertEqual(s.state.effectiveApplication(for: id).strength, 0.4, accuracy: 1e-9)
         XCTAssertEqual(s.state.effectiveApplication(for: s.photos[0].id).strength, 0.8, accuracy: 1e-9)
+    }
+
+    func testOnlyThisPhotoResetsWhenSwitchingPhoto() {
+        let s = session()
+        s.onlyThisPhoto = true
+        s.select(s.photos[2].id)
+        XCTAssertFalse(s.onlyThisPhoto)
+    }
+
+    func testBuiltinLooksComeFromEngine() {
+        let lib = LookLibrary(directory: tempDir())
+        XCTAssertEqual(lib.builtins.map(\.name), BuiltinLooks.all.map(\.name))
+        XCTAssertTrue(lib.builtins.allSatisfy(\.isBuiltin))
     }
 
     func testGroupStrengthFormula() {
@@ -79,8 +92,8 @@ final class EditCoreTests: XCTestCase {
         XCTAssertEqual(reloaded.item(look.id)?.look.basic.exposure ?? 0, 0.3, accuracy: 1e-9)
         try reloaded.delete(dup.id)
         XCTAssertEqual(LookLibrary(directory: dir).custom.count, 1)
-        XCTAssertThrowsError(try reloaded.delete(BuiltinLooks.clean.id))
-        XCTAssertThrowsError(try reloaded.save(BuiltinLooks.clean))
+        XCTAssertThrowsError(try reloaded.delete(BuiltinLooks.all[0].id))
+        XCTAssertThrowsError(try reloaded.save(BuiltinLooks.all[0]))
     }
 
     func testExportNaming() {

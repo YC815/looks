@@ -62,6 +62,7 @@ struct CurveEditor: View {
     @State private var channel: CurveChannel
     @State private var draggingIndex: Int?
     @State private var pendingDelete = false
+    @State private var grabOffset = CGSize.zero
 
     init(curves: Binding<Curves>, histograms: [CurveChannel: [Double]] = [:], probeX: Double? = nil,
          initialChannel: CurveChannel = .luma) {
@@ -133,7 +134,10 @@ struct CurveEditor: View {
             .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.m))
             .overlay(RoundedRectangle(cornerRadius: Tokens.Radius.m).stroke(Tokens.Palette.hairline, lineWidth: 1))
             .contentShape(Rectangle())
-            .gesture(addGesture(size: size))
+            .gesture(editGesture(size: size))
+            .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { v in
+                if let i = nearestPoint(to: v.location, size: size) { removeOrReset(i) }
+            })
         }
     }
 
@@ -141,6 +145,7 @@ struct CurveEditor: View {
         CGPoint(x: p.x * size.width, y: (1 - p.y) * size.height)
     }
 
+    /// 控制點只負責畫與輔助使用；手勢全部由框上的 editGesture 處理，避免子層與父層搶手勢。
     private func pointHandle(_ i: Int, _ p: CurvePoint, size: CGSize) -> some View {
         let active = draggingIndex == i
         return Circle()
@@ -149,13 +154,7 @@ struct CurveEditor: View {
             .frame(width: active ? 16 : 12, height: active ? 16 : 12)
             .opacity(active && pendingDelete ? 0.35 : 1)
             .frame(width: Tokens.Size.touch, height: Tokens.Size.touch)
-            .contentShape(Circle())
-            .gesture(
-                DragGesture(minimumDistance: 2, coordinateSpace: .named("curveBox"))
-                    .onChanged { g in drag(index: i, to: g.location, size: size) }
-                    .onEnded { _ in endDrag(index: i) }
-            )
-            .onTapGesture(count: 2) { removeOrReset(i) }
+            .allowsHitTesting(false)
             .position(position(p, in: size))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(channel.title)控制點 \(i + 1)")
@@ -165,6 +164,14 @@ struct CurveEditor: View {
                 let dy = dir == .increment ? 0.02 : -0.02
                 commit(CurveMath.moved(points, index: i, to: .init(x: p.x, y: p.y + dy)))
             }
+    }
+
+    /// 離點最近、且在觸控半徑內的控制點。
+    private func nearestPoint(to loc: CGPoint, size: CGSize) -> Int? {
+        let hit = points.enumerated().map { ($0.offset, hypot(position($0.element, in: size).x - loc.x, position($0.element, in: size).y - loc.y)) }
+            .min { $0.1 < $1.1 }
+        guard let hit, hit.1 <= Tokens.Size.touch / 2 else { return nil }
+        return hit.0
     }
 
     private func normalized(_ loc: CGPoint, size: CGSize) -> CurvePoint {
@@ -200,19 +207,33 @@ struct CurveEditor: View {
         }
     }
 
-    /// 在空白處按下即加點並接著拖。
-    private func addGesture(size: CGSize) -> some Gesture {
+    /// 按在控制點上就拖那個點；按在空白處就加點並接著拖。
+    private func editGesture(size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { g in
-                if draggingIndex == nil {
-                    guard let r = CurveMath.inserted(points, at: normalized(g.startLocation, size: size)) else { return }
-                    commit(r.points)
-                    draggingIndex = r.index
-                    Haptics.snap()
+                if draggingIndex == nil { beginDrag(at: g.startLocation, size: size) }
+                if let i = draggingIndex {
+                    drag(index: i, to: CGPoint(x: g.location.x + grabOffset.width, y: g.location.y + grabOffset.height), size: size)
                 }
-                if let i = draggingIndex { drag(index: i, to: g.location, size: size) }
             }
-            .onEnded { _ in if let i = draggingIndex { endDrag(index: i) } }
+            .onEnded { _ in
+                if let i = draggingIndex { endDrag(index: i) }
+                grabOffset = .zero
+            }
+    }
+
+    private func beginDrag(at start: CGPoint, size: CGSize) {
+        if let i = nearestPoint(to: start, size: size) {
+            let p = position(points[i], in: size)
+            grabOffset = CGSize(width: p.x - start.x, height: p.y - start.y)
+            draggingIndex = i
+            return
+        }
+        grabOffset = .zero
+        guard let r = CurveMath.inserted(points, at: normalized(start, size: size)) else { return }
+        commit(r.points)
+        draggingIndex = r.index
+        Haptics.snap()
     }
 
     // MARK: 起手形狀

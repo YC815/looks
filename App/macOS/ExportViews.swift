@@ -7,9 +7,18 @@ struct ExportOverview: View {
     let session: EditSession
     @State private var peek: UUID?
 
+    /// 張數少時放大，不要一小排縮圖配一大片黑。
+    private var tileSize: CGFloat {
+        switch session.orderedPhotos.count {
+        case ...1: 560
+        case 2...4: 300
+        default: 160
+        }
+    }
+
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 240), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize, maximum: tileSize * 1.5), spacing: 12)], spacing: 12) {
                 ForEach(session.orderedPhotos) { e in cell(e) }
             }
             .padding(16)

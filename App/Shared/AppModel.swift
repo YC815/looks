@@ -27,6 +27,8 @@ final class AppModel {
     var unfinished: SessionSnapshot?
     var sample = SampleImage.fake()
     var launch: LaunchOptions
+    /// 匯入的 `.look` 讀不懂時為 true，畫面層顯示一次提示後復位。
+    var importFailed = false
 
     init(library: LookLibrary = LookLibrary(), store: SessionStore = SessionStore(),
          launch: LaunchOptions = LaunchOptions()) {
@@ -45,8 +47,18 @@ final class AppModel {
 
     // MARK: 開啟與關閉
 
+    /// 編輯中再拿到照片：加進目前這一批，不開新的把手上的工作蓋掉。
+    func addToSession(urls: [URL]) {
+        guard let s = session else { open(urls: urls); return }
+        let looks = urls.filter { $0.pathExtension.lowercased() == LookFile.fileExtension }
+        if !looks.isEmpty { importLooks(looks) }
+        s.addPhotos(PhotoLoader.expand(urls.filter { !looks.contains($0) }))
+    }
+
     func open(urls: [URL], applying options: LaunchOptions? = nil) {
-        let photos = PhotoLoader.expand(urls)
+        let looks = urls.filter { $0.pathExtension.lowercased() == LookFile.fileExtension }
+        if !looks.isEmpty { importLooks(looks) }
+        let photos = PhotoLoader.expand(urls.filter { !looks.contains($0) })
         guard !photos.isEmpty else { return }
         let s = EditSession(urls: photos, library: library)
         s.store = store
@@ -54,6 +66,22 @@ final class AppModel {
         session = s
         s.startAnalysis()
         adoptSample(from: s)
+    }
+
+    /// 匯入 `.look`。成功就打開最後一個的詳情；讀不懂的回傳失敗數，由畫面層提示。
+    @discardableResult
+    func importLooks(_ urls: [URL]) -> Int {
+        var last: LookItem?
+        var failed = 0
+        for url in urls {
+            if let item = try? library.importFile(url) { last = item } else { failed += 1 }
+        }
+        if let last {
+            library.refreshThumbnails(sample: sample)
+            sheet = .lookDetail(last.id)
+        }
+        if failed > 0 { importFailed = true }
+        return failed
     }
 
     func resume() {

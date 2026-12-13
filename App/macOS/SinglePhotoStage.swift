@@ -18,6 +18,7 @@ struct SinglePhotoStage: View {
             }
             bottomBar
         }
+        .onChange(of: dragsTool, initial: true) { session.canvasState.dragEngages = dragsTool }
     }
 
     // MARK: 影像
@@ -39,6 +40,7 @@ struct SinglePhotoStage: View {
                         onHoldBegan: { holdBegan($0) },
                         onHoldEnded: { _ in holdEnded() },
                         onHoldDrag: { holdDragged($0) },
+                        onHover: { hovered($0) },
                         canvasState: session.canvasState)
                 .padding(10)
         } else {
@@ -91,6 +93,21 @@ struct SinglePhotoStage: View {
     }
 
     // MARK: 互動
+
+    /// 游標移動：混色顯示游標下是哪個色帶，曲線顯示游標下的亮度，不必點。
+    private func hovered(_ p: CGPoint?) {
+        var band: ColorBand?
+        var probe: Double?
+        if session.step == .look, let p, let image = preview.image, let s = ColorSampling.sample(image, at: p) {
+            switch session.tool {
+            case .mixer: band = s.chroma > 0.02 ? ColorBand(rawValue: s.band) : nil
+            case .curves: probe = s.lightness
+            default: break
+            }
+        }
+        if session.hoverBand != band { session.hoverBand = band }
+        if session.tool == .curves, session.probeX != probe { session.probeX = probe }
+    }
 
     private func tapped(_ p: CGPoint) {
         guard let image = preview.image, let s = ColorSampling.sample(image, at: p) else { return }
@@ -183,10 +200,11 @@ struct RepresentativeStrip: View {
     let session: EditSession
 
     var body: some View {
+        let current = session.currentID
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 ForEach(session.representativeIDs, id: \.self) { id in
-                    if let e = session.entry(id) { cell(e) }
+                    if let e = session.entry(id) { cell(e, current: current) }
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
@@ -195,8 +213,8 @@ struct RepresentativeStrip: View {
         .frame(height: 88)
     }
 
-    private func cell(_ e: PhotoEntry) -> some View {
-        let selected = e.id == session.currentID
+    private func cell(_ e: PhotoEntry, current: UUID?) -> some View {
+        let selected = e.id == current
         return Button { session.select(e.id) } label: {
             ZStack {
                 if let img = session.preview.thumbs[e.id] {

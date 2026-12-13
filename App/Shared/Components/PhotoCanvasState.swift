@@ -12,10 +12,14 @@ final class PhotoCanvasState {
     var viewSize: CGSize = .zero
     var imageSize: CGSize = .zero
 
+    /// 開著混色或線性／放射遮罩時，滑鼠一拖就直接調整，不必先按住 0.35 秒。
+    var dragEngages = false
     var onTap: (CGPoint) -> Void = { _ in }
     var onHoldBegan: (_ fingers: Int) -> Void = { _ in }
     var onHoldEnded: (_ fingers: Int) -> Void = { _ in }
     var onHoldDrag: (CGSize) -> Void = { _ in }
+    /// 游標在影像上移動（Mac）。座標 0...1、原點左上；移出影像為 nil。
+    var onHover: (CGPoint?) -> Void = { _ in }
 
     private var pinchStart: (scale: CGFloat, offset: CGSize) = (1, .zero)
 
@@ -64,15 +68,23 @@ final class PhotoCanvasState {
         }
     }
 
-    func tap(at viewPoint: CGPoint) {
+    /// 視圖座標換成影像 0...1 座標；在影像外回傳 nil。
+    func normalized(_ viewPoint: CGPoint) -> CGPoint? {
         let fit = fitRect
-        guard fit.width > 0 else { return }
+        guard fit.width > 0 else { return nil }
         let cx = viewSize.width / 2, cy = viewSize.height / 2
         let ux = (viewPoint.x - cx - offset.width) / scale + cx
         let uy = (viewPoint.y - cy - offset.height) / scale + cy
         let n = CGPoint(x: (ux - fit.minX) / fit.width, y: (uy - fit.minY) / fit.height)
-        guard (0...1).contains(n.x), (0...1).contains(n.y) else { return }
-        onTap(n)
+        return (0...1).contains(n.x) && (0...1).contains(n.y) ? n : nil
+    }
+
+    func tap(at viewPoint: CGPoint) {
+        if let n = normalized(viewPoint) { onTap(n) }
+    }
+
+    func hover(at viewPoint: CGPoint?) {
+        onHover(viewPoint.flatMap(normalized))
     }
 
     private func clamped(_ o: CGSize, scale s: CGFloat) -> CGSize {

@@ -9,6 +9,7 @@ struct LookDetailView: View {
     @State private var name = ""
     @State private var preview: CGImage?
     @State private var confirmDelete = false
+    @FocusState private var nameFocused: Bool
 
     private var item: LookItem? { model.library.item(lookID) }
 
@@ -34,10 +35,12 @@ struct LookDetailView: View {
         }
         .padding(24)
         .frame(width: 560)
-        .task {
+        .task(id: lookID) {
             name = item?.name ?? ""
+            preview = nil
             await render()
         }
+        .onDisappear { commitName() }
         .confirmationDialog("刪除「\(item?.name ?? "")」？", isPresented: $confirmDelete) {
             Button("刪除", role: .destructive) {
                 try? model.library.delete(lookID)
@@ -50,11 +53,20 @@ struct LookDetailView: View {
         if item?.isBuiltin == false {
             TextField("名稱", text: $name)
                 .textFieldStyle(.plain).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
-                .onSubmit { try? model.library.rename(lookID, to: name) }
+                .focused($nameFocused)
+                .onSubmit { commitName() }
+                .onChange(of: nameFocused) { if !$1 { commitName() } }
                 .accessibilityIdentifier("detail.name")
         } else {
             Text(item?.name ?? "").font(.title2.weight(.semibold)).accessibilityIdentifier("detail.name")
         }
+    }
+
+    /// 名稱改了就存；空白不存。按 Enter、點到別處、關閉視窗都會存。
+    private func commitName() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let item, !item.isBuiltin, !trimmed.isEmpty, trimmed != item.name else { return }
+        try? model.library.rename(lookID, to: trimmed)
     }
 
     private var actions: some View {
@@ -62,12 +74,14 @@ struct LookDetailView: View {
             button("套到照片", "photo.on.rectangle", id: "apply") { apply(edit: false) }
             button("編輯", "slider.horizontal.3", id: "edit") { apply(edit: true) }
             button("複製", "plus.square.on.square", id: "duplicate") {
+                commitName()
                 if let new = try? model.library.duplicate(lookID) {
                     model.library.refreshThumbnails(sample: model.sample)
                     model.sheet = .lookDetail(new.id)
                 }
             }
             button("匯出", "square.and.arrow.up", id: "export") {
+                commitName()
                 if let url = FilePicker.save(name: item?.name ?? "Look", type: .lookFile) {
                     try? model.library.exportFile(lookID, to: url)
                 }
