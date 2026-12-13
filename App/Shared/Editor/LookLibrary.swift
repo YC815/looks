@@ -62,7 +62,7 @@ final class LookLibrary {
     /// 新增或更新自己的 Look。內建的 id 會被拒絕。
     @discardableResult
     func save(_ look: Look) throws -> LookItem {
-        guard !BuiltinLooks.isBuiltin(look.id) else { throw LibraryError.readOnly }
+        guard BuiltinLooks.look(id: look.id) == nil else { throw LibraryError.readOnly }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try LookFile.write(look, to: fileURL(look.id))
         let item = LookItem(look: look, isBuiltin: false)

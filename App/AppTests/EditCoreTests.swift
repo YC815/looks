@@ -79,8 +79,8 @@ final class EditCoreTests: XCTestCase {
         XCTAssertEqual(reloaded.item(look.id)?.look.basic.exposure ?? 0, 0.3, accuracy: 1e-9)
         try reloaded.delete(dup.id)
         XCTAssertEqual(LookLibrary(directory: dir).custom.count, 1)
-        XCTAssertThrowsError(try reloaded.delete(BuiltinLooks.clean.id))
-        XCTAssertThrowsError(try reloaded.save(BuiltinLooks.clean))
+        XCTAssertThrowsError(try reloaded.delete(BuiltinLooks.all[0].id))
+        XCTAssertThrowsError(try reloaded.save(BuiltinLooks.all[0]))
     }
 
     func testExportNaming() {
