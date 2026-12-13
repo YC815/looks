@@ -20,7 +20,7 @@ struct RootView: View {
 
                     Text("我的 Look").font(.headline)
                     LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(model.looks) { look in
+                        ForEach(model.library.all) { look in
                             RoundedRectangle(cornerRadius: 16)
                                 .fill(.quaternary)
                                 .aspectRatio(1, contentMode: .fit)

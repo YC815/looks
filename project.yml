@@ -43,12 +43,25 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.looks.macos
-        ENABLE_APP_SANDBOX: YES
-        ENABLE_USER_SELECTED_FILES: readwrite
+        ENABLE_APP_SANDBOX: NO
     info:
       path: App/macOS/Info.plist
       properties:
         CFBundleDisplayName: Looks
+  Looks-macOSTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [App/AppTests]
+    dependencies:
+      - target: Looks-macOS
+      - package: LooksEngine
+        product: LooksEngine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.looks.macos.tests
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Looks-macOS.app/Contents/MacOS/Looks-macOS"
 schemes:
   Looks-iOS:
     build:
@@ -58,3 +71,7 @@ schemes:
     build:
       targets:
         Looks-macOS: all
+    run:
+      config: Release
+    test:
+      targets: [Looks-macOSTests]

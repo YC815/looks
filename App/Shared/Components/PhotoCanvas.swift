@@ -12,14 +12,16 @@ struct PhotoCanvas: View {
     var onHoldEnded: (_ fingers: Int) -> Void = { _ in }
     var onHoldDrag: (CGSize) -> Void = { _ in }
 
-    @State private var state = PhotoCanvasState()
+    @State private var state: PhotoCanvasState
     @State private var splitStart: Double?
 
     init(image: CGImage, overlay: CGImage? = nil, comparison: CGImage? = nil, split: Binding<Double> = .constant(0.5),
          onTap: @escaping (CGPoint) -> Void = { _ in },
          onHoldBegan: @escaping (Int) -> Void = { _ in },
          onHoldEnded: @escaping (Int) -> Void = { _ in },
-         onHoldDrag: @escaping (CGSize) -> Void = { _ in }) {
+         onHoldDrag: @escaping (CGSize) -> Void = { _ in },
+         canvasState: PhotoCanvasState? = nil) {
+        self._state = State(initialValue: canvasState ?? PhotoCanvasState())
         self.image = image
         self.overlay = overlay
         self.comparison = comparison

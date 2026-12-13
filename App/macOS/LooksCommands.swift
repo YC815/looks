@@ -1,0 +1,38 @@
+import SwiftUI
+
+struct LooksCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .undoRedo) {
+            Button("復原") { model.session?.undo() }
+                .keyboardShortcut("z", modifiers: .command)
+            Button("重做") { model.session?.redo() }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+        }
+        CommandGroup(replacing: .newItem) {
+            Button("開啟照片…") {
+                let urls = FilePicker.openPhotos()
+                if !urls.isEmpty { model.open(urls: urls) }
+            }
+            .keyboardShortcut("o", modifiers: .command)
+            Button("存檔") { model.startExport() }
+                .keyboardShortcut("s", modifiers: .command)
+                .disabled(model.session == nil)
+            Button("存檔到指定資料夾…") { model.session?.exportToChosenFolder() }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(model.session == nil)
+            Button("回首頁") { model.closeSession() }
+                .keyboardShortcut("w", modifiers: .command)
+                .disabled(model.session == nil)
+        }
+        CommandMenu("檢視") {
+            Button("放大") { model.session?.canvasState.zoomCentered(1.25) }
+                .keyboardShortcut("=", modifiers: .command)
+            Button("縮小") { model.session?.canvasState.zoomCentered(0.8) }
+                .keyboardShortcut("-", modifiers: .command)
+            Button("適合視窗") { model.session?.canvasState.reset() }
+                .keyboardShortcut("0", modifiers: .command)
+        }
+    }
+}

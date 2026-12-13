@@ -1,0 +1,134 @@
+import SwiftUI
+import AppKit
+import LooksEngine
+
+/// 步驟三中間：整批成品縮圖與每張存檔狀態。按住任一張看原圖。
+struct ExportOverview: View {
+    let session: EditSession
+    @State private var peek: UUID?
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 240), spacing: 12)], spacing: 12) {
+                ForEach(session.orderedPhotos) { e in cell(e) }
+            }
+            .padding(16)
+        }
+        .accessibilityIdentifier("export.overview")
+        .task { session.scheduleRender() }
+    }
+
+    private func cell(_ e: PhotoEntry) -> some View {
+        let status = session.export?.statuses[e.id]
+        return ZStack {
+            PhotoThumb(session: session, entry: e)
+            if peek == e.id, let small = e.small, let cg = RenderEngine.shared.cgImage(small) {
+                Image(decorative: cg, scale: 1).resizable().scaledToFill()
+                    .aspectRatio(4 / 3, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .overlay { statusMark(status) }
+        .overlay(RoundedRectangle(cornerRadius: 10)
+            .stroke(Tokens.Palette.clipHighlight, lineWidth: isFailed(status) ? 2.5 : 0))
+        .onLongPressGesture(minimumDuration: 0.25, perform: {}, onPressingChanged: { peek = $0 ? e.id : nil })
+    }
+
+    private func isFailed(_ s: ExportJob.Status?) -> Bool { if case .failed = s { true } else { false } }
+
+    @ViewBuilder private func statusMark(_ s: ExportJob.Status?) -> some View {
+        switch s {
+        case .running: ProgressView().controlSize(.small).padding(10).glassEffect(.regular, in: Circle())
+        case .done:
+            Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
+                .foregroundStyle(.black, Tokens.Palette.green).font(.system(size: 28))
+        case .failed:
+            Image(systemName: "exclamationmark.circle.fill").symbolRenderingMode(.palette)
+                .foregroundStyle(.white, Tokens.Palette.clipHighlight).font(.system(size: 28))
+        default: EmptyView()
+        }
+    }
+}
+
+/// 步驟三右欄：張數、去向、進度、主按鈕。
+struct ExportInspector: View {
+    let session: EditSession
+    @Environment(AppModel.self) private var model
+
+    private var count: Int { session.readyPhotos.count }
+    private var job: ExportJob? { session.export }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(count)").font(.system(size: 44, weight: .semibold).monospacedDigit())
+                Text("張").foregroundStyle(Tokens.Palette.textSecondary)
+                Spacer()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("張數").accessibilityValue("\(count)")
+            .accessibilityIdentifier("export.count")
+            destination
+            if let item = session.library.item(session.state.lookSourceID) {
+                Label(item.name, systemImage: "camera.filters").foregroundStyle(Tokens.Palette.textSecondary)
+            }
+            if session.lookModified {
+                Button { model.sheet = .saveLook } label: {
+                    Label("存成 Look", systemImage: "plus.square.on.square").frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(.bordered).accessibilityIdentifier("export.saveLook")
+            }
+            Spacer()
+            controls
+        }
+        .padding(20)
+        .onChange(of: job?.isFinished ?? false) { _, done in if done { model.finishedExport() } }
+    }
+
+    private var destination: some View {
+        let dirs = Array(Set(session.readyPhotos.map { $0.url.deletingLastPathComponent().path })).sorted()
+        return VStack(alignment: .leading, spacing: 6) {
+            Label("Looks", systemImage: "folder").font(.system(size: 15, weight: .medium))
+            ForEach(dirs.prefix(3), id: \.self) { d in
+                Text((d as NSString).abbreviatingWithTildeInPath).font(Tokens.Font.caption)
+                    .foregroundStyle(Tokens.Palette.textTertiary).lineLimit(1).truncationMode(.head)
+            }
+        }
+        .accessibilityIdentifier("export.destination")
+    }
+
+    @ViewBuilder private var controls: some View {
+        if let job, job.isRunning {
+            VStack(spacing: 12) {
+                ProgressView(value: job.progress)
+                    .accessibilityLabel("存檔進度").accessibilityValue("\(job.doneCount)/\(job.items.count)")
+                    .accessibilityIdentifier("export.progress")
+                HStack {
+                    Text("\(job.doneCount)/\(job.items.count)").font(Tokens.Font.value)
+                    Spacer()
+                    Button("取消") { job.stop() }.accessibilityIdentifier("export.cancel")
+                }
+            }
+        } else if let job, !job.failedIDs.isEmpty {
+            PrimaryButton(title: "重試 \(job.failedIDs.count) 張", symbol: "arrow.clockwise") { job.retryFailed() }
+                .accessibilityIdentifier("export.retry")
+        } else if let job, job.isFinished {
+            VStack(spacing: 12) {
+                Label("完成", systemImage: "checkmark.circle.fill").font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Tokens.Palette.green).accessibilityIdentifier("export.done")
+                Button { reveal(job) } label: {
+                    Label("在 Finder 顯示", systemImage: "magnifyingglass").frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(.bordered).accessibilityIdentifier("export.reveal")
+            }
+        } else {
+            PrimaryButton(title: "存 \(count) 張", symbol: nil) { session.beginExport() }
+                .disabled(count == 0 || session.isAnalyzing)
+                .accessibilityIdentifier("export.start")
+        }
+    }
+
+    private func reveal(_ job: ExportJob) {
+        NSWorkspace.shared.activateFileViewerSelecting(job.items.prefix(1).map(\.output))
+    }
+}

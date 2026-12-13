@@ -1,0 +1,132 @@
+import CoreImage
+import CoreGraphics
+import Foundation
+import LooksEngine
+import Observation
+
+enum ExportNaming {
+    /// 原資料夾旁的 `Looks` 子資料夾、檔名加 `-looks`、副檔名 heic。同一批內撞名時加 `-2`、`-3`。
+    static func outputURL(for source: URL, directory: URL? = nil, taken: inout Set<URL>) -> URL {
+        let dir = directory ?? source.deletingLastPathComponent().appendingPathComponent("Looks", isDirectory: true)
+        let stem = source.deletingPathExtension().lastPathComponent + "-looks"
+        var url = dir.appendingPathComponent(stem).appendingPathExtension("heic")
+        var n = 2
+        while taken.contains(url) {
+            url = dir.appendingPathComponent("\(stem)-\(n)").appendingPathExtension("heic")
+            n += 1
+        }
+        taken.insert(url)
+        return url
+    }
+}
+
+final class CancelFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var flag = false
+    var isSet: Bool { lock.withLock { flag } }
+    func set() { lock.withLock { flag = true } }
+}
+
+/// 逐張全尺寸渲染成 HEIC。可取消、可重試失敗的。
+@MainActor
+@Observable
+final class ExportJob {
+    enum Status: Equatable { case pending, running, done, failed(String) }
+
+    struct Item: @unchecked Sendable {
+        var id: UUID
+        var source: URL
+        var output: URL
+        var params: RenderParams
+        var masks: MaskSet
+    }
+
+    let items: [Item]
+    private(set) var statuses: [UUID: Status]
+    private(set) var isRunning = false
+    private(set) var wasCancelled = false
+    @ObservationIgnored private var cancel = CancelFlag()
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    init(items: [Item]) {
+        self.items = items
+        statuses = Dictionary(uniqueKeysWithValues: items.map { ($0.id, .pending) })
+    }
+
+    var doneCount: Int { statuses.values.filter { $0 == .done }.count }
+    var failedIDs: [UUID] { items.map(\.id).filter { if case .failed = statuses[$0] { true } else { false } } }
+    var isFinished: Bool { !isRunning && statuses.values.allSatisfy { $0 == .done } }
+    var progress: Double { items.isEmpty ? 1 : Double(doneCount) / Double(items.count) }
+
+    func start() { run(items.filter { statuses[$0.id] != .done }) }
+
+    func retryFailed() {
+        let failed = Set(failedIDs)
+        run(items.filter { failed.contains($0.id) })
+    }
+
+    func stop() {
+        cancel.set()
+        wasCancelled = true
+    }
+
+    private func run(_ list: [Item]) {
+        guard !isRunning, !list.isEmpty else { return }
+        isRunning = true
+        wasCancelled = false
+        cancel = CancelFlag()
+        let flag = cancel
+        for item in list { statuses[item.id] = .pending }
+        task = Task.detached(priority: .userInitiated) { [weak self] in
+            for item in list {
+                if flag.isSet { break }
+                await self?.set(item.id, .running)
+                let result = Self.export(item)
+                await self?.set(item.id, result)
+            }
+            await self?.finish()
+        }
+    }
+
+    private func set(_ id: UUID, _ s: Status) { statuses[id] = s }
+    private func finish() { isRunning = false }
+
+    nonisolated static func export(_ item: Item) -> Status {
+        autoreleasepool {
+            do {
+                let image = try ImageLoader.load(item.source)
+                let engine = RenderEngine.shared
+                let out = engine.image(image, item.params, masks: item.masks, quality: .full)
+                try FileManager.default.createDirectory(at: item.output.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                try ImageExporter.writeHEIC(out, to: item.output, context: engine.context)
+                return .done
+            } catch {
+                return .failed("\(error)")
+            }
+        }
+    }
+}
+
+extension EditSession {
+    func makeExportJob(directory: URL? = nil) -> ExportJob {
+        var taken = Set<URL>()
+        let items = readyPhotos.map { e in
+            ExportJob.Item(id: e.id, source: e.url, output: ExportNaming.outputURL(for: e.url, directory: directory, taken: &taken),
+                           params: params(for: e.id, step: .look), masks: e.analysis?.masks ?? .none)
+        }
+        return ExportJob(items: items)
+    }
+
+    func beginExport(directory: URL? = nil) {
+        let job = makeExportJob(directory: directory)
+        export = job
+        job.start()
+    }
+}
+
+extension PhotoCanvasState {
+    func zoomCentered(_ factor: CGFloat) {
+        zoom(by: factor, anchor: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
+    }
+}

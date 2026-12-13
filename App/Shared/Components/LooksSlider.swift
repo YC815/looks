@@ -24,6 +24,8 @@ struct LooksSlider: View {
     /// 顯示用格式。
     var format: (Double) -> String = { String(Int($0.rounded())) }
     var step: Double = 1
+    /// 雙擊重設的目標；預設 0（範圍不含 0 時為下限）。
+    var resetTo: Double?
     var onEditingChanged: (Bool) -> Void = { _ in }
 
     @State private var dragging = false
@@ -102,7 +104,7 @@ struct LooksSlider: View {
         .frame(height: Tokens.Size.touch)
     }
 
-    private var resetValue: Double { range.contains(0) ? 0 : range.lowerBound }
+    private var resetValue: Double { resetTo ?? (range.contains(0) ? 0 : range.lowerBound) }
 
     @ViewBuilder private func focusRing(x: CGFloat, height: CGFloat) -> some View {
         if focused {
