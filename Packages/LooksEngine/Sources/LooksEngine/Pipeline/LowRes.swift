@@ -102,6 +102,11 @@ enum Filters {
         return (0..<n).map { meanA[$0] * i[$0] + meanB[$0] }
     }
 
+    /// 方形最大值濾波。
+    static func maximum(_ a: [Float], _ w: Int, _ h: Int, _ r: Int) -> [Float] {
+        minimum(a.map { 1 - $0 }, w, h, r).map { 1 - $0 }
+    }
+
     /// 方形最小值濾波（暗通道用）。
     static func minimum(_ a: [Float], _ w: Int, _ h: Int, _ r: Int) -> [Float] {
         func run(_ src: [Float], horizontal: Bool) -> [Float] {

@@ -19,6 +19,10 @@ enum CorrectionStage {
         let radius = max(2, max(w, h) / 48)
         let raw = MaskSampling.field(subject, width: w, height: h)
         var weight = Filters.guided(guide: guide, src: raw, w, h, radius: radius, eps: 0.0025)
+        // 引導濾波只能把邊對齊，不能把權重推到遮罩外：背景和主體暗部亮度相近（暗樹叢）時引導圖沒有邊可停，
+        // 權重會漏出整個濾波半徑，在主體周圍形成亮暈。上限 = 遮罩外擴 1 格再柔化。
+        let reach = Filters.box(Filters.maximum(raw, w, h, 1), w, h, 1)
+        for i in weight.indices { weight[i] = min(weight[i], reach[i]) }
         let sky = masks.sky.map { MaskSampling.field($0, width: w, height: h) }
         for i in weight.indices {
             weight[i] = PipelineColor.clamp01(weight[i]) * (1 - (sky?[i] ?? 0))

@@ -145,6 +145,52 @@ enum Commands {
         return sheet.cropped(to: canvas)
     }
 
+    // MARK: look-distance
+
+    /// 每個 Look 與「校正後」的平均 Oklab 色差，以及 Look 兩兩之間的色差（跨所有照片平均）。
+    static func lookDistance(input: URL, looks folder: URL?) throws {
+        let urls = try ImageLoader.imageURLs(in: input)
+        let looks = try folder.map(loadLooks) ?? BuiltinLooks.all
+        guard !urls.isEmpty, !looks.isEmpty else { print("沒有照片或沒有 Look"); return }
+        let analyzer = PhotoAnalyzer()
+        let renderer = Renderer()
+        let n = looks.count
+        var toBase = [Double](repeating: 0, count: n)
+        var minBase = [Double](repeating: .infinity, count: n)
+        var pair = [[Double]](repeating: [Double](repeating: 0, count: n), count: n)
+        for url in urls {
+            let photo = try LoadedPhoto(url, maxEdge: 300)
+            let analysis = photo.analyze(analyzer)
+            func render(_ look: Look) -> CIImage {
+                renderer.render(photo.image, correction: analysis.correction, look: look,
+                                application: LookApplication(), delta: nil, masks: analysis.masks)
+            }
+            let base = render(.neutral)
+            let rendered = looks.map(render)
+            for i in 0..<n {
+                let d = try LookDistance.meanDeltaE(rendered[i], base)
+                toBase[i] += d
+                minBase[i] = min(minBase[i], d)
+                for j in (i + 1)..<n { pair[i][j] += try LookDistance.meanDeltaE(rendered[i], rendered[j]) }
+            }
+        }
+        let count = Double(urls.count)
+        func pad(_ s: String, _ w: Int) -> String { s + String(repeating: " ", count: max(0, w - s.count * 2 + s.filter(\.isASCII).count)) }
+        print("照片 \(urls.count) 張。ΔE = Oklab 距離 ×100，逐像素平均。")
+        print("\n與校正後的色差（平均／最小一張）")
+        for i in 0..<n { print("  \(pad(looks[i].name, 8))\(String(format: "%6.2f  %6.2f", toBase[i] / count, minBase[i]))") }
+        print("\nLook 兩兩色差（平均）")
+        print("  " + pad("", 8) + looks.map { pad($0.name, 8) }.joined())
+        for i in 0..<n {
+            let row = (0..<n).map { j in
+                i == j ? pad("-", 8) : pad(String(format: "%.2f", (i < j ? pair[i][j] : pair[j][i]) / count), 8)
+            }
+            print("  " + pad(looks[i].name, 8) + row.joined())
+        }
+        let offDiagonal = (0..<n).flatMap { i in ((i + 1)..<n).map { pair[i][$0] / count } }
+        print("\n最小與校正後色差 \(String(format: "%.2f", (toBase.map { $0 / count }).min() ?? 0))，最小兩兩色差 \(String(format: "%.2f", offDiagonal.min() ?? 0))")
+    }
+
     // MARK: 參考圖
 
     static func similar(reference: URL, output: URL) throws {

@@ -134,3 +134,50 @@ func rescueLeavesNoHaloAroundSubject(maskGrowth: Int) {
     }
     #expect(worst <= 1.05, "最大亮度比 \(worst)")
 }
+
+// B6：背景是和主體暗部亮度相近的暗樹叢（IMG_0779 的情形）。引導濾波沒有邊可以停，提亮不能漏到主體外。
+// 512 像素 = LowRes 的完整解析度，引導濾波半徑 10。
+@Test(arguments: [0, 2])
+func rescueDoesNotLeakIntoSimilarlyDarkBackground(maskGrowth: Int) {
+    let n = 512
+    let center = (Double(n) / 2, Double(n) * 0.6), radius = Double(n) * 0.2
+    var img = [UInt8](repeating: 255, count: n * n * 4)
+    var mask = [UInt8](repeating: 0, count: n * n * 4)
+    var seed: UInt32 = 12345
+    func noise() -> Int { seed = seed &* 1664525 &+ 1013904223; return Int(seed >> 24) % 13 - 6 }
+    for y in 0..<n {
+        for x in 0..<n {
+            let i = (y * n + x) * 4
+            let d = hypot(Double(x) - center.0, Double(y) - center.1)
+            let c: (Int, Int, Int) = d < radius ? (40, 32, 28) : (y < n / 5 ? (150, 190, 245) : (38, 42, 30))
+            let j = noise()
+            img[i] = UInt8(clamp(c.0 + j)); img[i + 1] = UInt8(clamp(c.1 + j)); img[i + 2] = UInt8(clamp(c.2 + j))
+            let v: UInt8 = d < radius + Double(maskGrowth) ? 255 : 0
+            mask[i] = v; mask[i + 1] = v; mask[i + 2] = v; mask[i + 3] = 255
+        }
+    }
+    func make(_ b: [UInt8], _ cs: CGColorSpace?) -> CIImage {
+        CIImage(bitmapData: Data(b), bytesPerRow: n * 4, size: CGSize(width: n, height: n), format: .RGBA8, colorSpace: cs)
+    }
+    let image = make(img, p3Space)
+    var correction = Correction.neutral
+    correction.foregroundRescue.value = 1
+    let out = Renderer().render(image, correction: correction, look: .neutral, application: LookApplication(),
+                                delta: nil, masks: MaskSet(subject: make(mask, nil)))
+    let before = floatPixels(image), after = floatPixels(out)
+    // 受影響的是 CIImage 座標（原點左下）→ 位元圖列 0 在上方，和 img 同向。
+    var sum: Float = 0, count: Float = 0
+    for y in (n / 5 + 4)..<n {
+        for x in 0..<n {
+            let d = hypot(Double(x) - center.0, Double(y) - center.1) - radius
+            guard d >= Double(maskGrowth) + 6, d <= Double(maskGrowth) + 24 else { continue }
+            let i = (y * n + x) * 4
+            let b = PipelineColor.luminance(SIMD3(before[i], before[i + 1], before[i + 2]))
+            let a = PipelineColor.luminance(SIMD3(after[i], after[i + 1], after[i + 2]))
+            sum += a / b; count += 1
+        }
+    }
+    #expect(sum / count <= 1.05, "主體外 6–24 像素的平均亮度比 \(sum / count)")
+}
+
+private func clamp(_ v: Int) -> Int { min(max(v, 0), 255) }

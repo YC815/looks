@@ -6,6 +6,7 @@ let usage = """
 用法：
   looks analyze <照片資料夾> <輸出.json>
   looks contact-sheet <照片資料夾> <輸出資料夾> [--looks <.look 資料夾>] [--cell <每格長邊像素，預設 600>]
+  looks look-distance <照片資料夾> [--looks <.look 資料夾>]
   looks similar <參考圖> <輸出.look>
   looks hald-identity <輸出.png>
   looks hald-extract <色卡> <輸出.look>
@@ -51,6 +52,8 @@ case "analyze":
     run(2) { try Commands.analyze(folder: url($0[0]), output: url($0[1])) }
 case "contact-sheet":
     run(2) { try Commands.contactSheet(input: url($0[0]), output: url($0[1]), looks: looksFolder, cellEdge: cellEdge) }
+case "look-distance":
+    run(1) { try Commands.lookDistance(input: url($0[0]), looks: looksFolder) }
 case "similar":
     run(2) { try Commands.similar(reference: url($0[0]), output: url($0[1])) }
 case "hald-identity":

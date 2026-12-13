@@ -1,15 +1,15 @@
 {
   "basic": {
-    "blacks": 0,
-    "contrast": 0.05,
-    "exposure": 0,
-    "highlights": -0.15,
-    "saturation": 0,
-    "shadows": 0.15,
+    "blacks": -0.05,
+    "contrast": 0.1,
+    "exposure": 0.1,
+    "highlights": -0.2,
+    "saturation": 0.05,
+    "shadows": 0.25,
     "temperature": 0,
     "tint": 0,
-    "vibrance": 0.2,
-    "whites": 0
+    "vibrance": 0.4,
+    "whites": 0.1
   },
   "curves": {
     "blue": [],
@@ -17,11 +17,11 @@
     "luma": [
       {
         "x": 0.25,
-        "y": 0.23
+        "y": 0.21
       },
       {
         "x": 0.75,
-        "y": 0.77
+        "y": 0.79
       }
     ],
     "red": []
@@ -49,18 +49,18 @@
   "mixer": {
     "aqua": {
       "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+      "luminance": -0.1,
+      "saturation": 0.15
     },
     "blue": {
       "hue": 0,
-      "luminance": -0.1,
-      "saturation": 0.1
+      "luminance": -0.2,
+      "saturation": 0.25
     },
     "green": {
       "hue": 0,
       "luminance": 0,
-      "saturation": 0
+      "saturation": 0.1
     },
     "magenta": {
       "hue": 0,
@@ -90,8 +90,8 @@
   },
   "name": "清透",
   "texture": {
-    "clarity": 0.1,
-    "dehaze": 0.05,
+    "clarity": 0.3,
+    "dehaze": 0.12,
     "grain": 0,
     "vignette": 0
   }

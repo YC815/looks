@@ -1,14 +1,14 @@
 {
   "basic": {
-    "blacks": -0.05,
-    "contrast": 0.2,
-    "exposure": 0,
+    "blacks": -0.1,
+    "contrast": 0.3,
+    "exposure": -0.1,
     "highlights": 0,
-    "saturation": -0.05,
+    "saturation": 0,
     "shadows": 0,
-    "temperature": 0.25,
+    "temperature": 0.35,
     "tint": 0,
-    "vibrance": 0,
+    "vibrance": 0.15,
     "whites": 0
   },
   "curves": {
@@ -20,18 +20,18 @@
   "grading": {
     "balance": 0,
     "highlights": {
-      "amount": 0.25,
-      "hue": 75,
+      "amount": 0.5,
+      "hue": 65,
       "luminance": 0
     },
     "midtones": {
-      "amount": 0,
-      "hue": 0,
+      "amount": 0.1,
+      "hue": 50,
       "luminance": 0
     },
     "shadows": {
-      "amount": 0.25,
-      "hue": 200,
+      "amount": 0.45,
+      "hue": 195,
       "luminance": 0
     }
   },
@@ -45,13 +45,13 @@
     },
     "blue": {
       "hue": 0,
-      "luminance": -0.2,
-      "saturation": 0
+      "luminance": -0.35,
+      "saturation": -0.1
     },
     "green": {
-      "hue": -0.3,
-      "luminance": -0.1,
-      "saturation": -0.2
+      "hue": -0.4,
+      "luminance": -0.2,
+      "saturation": -0.35
     },
     "magenta": {
       "hue": 0,
@@ -61,7 +61,7 @@
     "orange": {
       "hue": 0,
       "luminance": 0,
-      "saturation": 0
+      "saturation": 0.15
     },
     "purple": {
       "hue": 0,
@@ -71,12 +71,12 @@
     "red": {
       "hue": 0,
       "luminance": 0,
-      "saturation": 0
+      "saturation": 0.1
     },
     "yellow": {
-      "hue": 0,
+      "hue": -0.15,
       "luminance": 0,
-      "saturation": -0.1
+      "saturation": -0.15
     }
   },
   "name": "暮色",
@@ -84,6 +84,6 @@
     "clarity": 0,
     "dehaze": 0,
     "grain": 0.1,
-    "vignette": 0.2
+    "vignette": 0.3
   }
 }
