@@ -139,6 +139,9 @@ struct LookControls: View {
                                       percent: Int((g.strengthScale * 100).rounded()), selected: group == i)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("第 \(i + 1) 組 \(g.photoIDs.count) 張")
+                        .accessibilityAddTraits(group == i ? .isSelected : [])
+                        .accessibilityIdentifier("group.\(i)")
                     }
                 }
             }

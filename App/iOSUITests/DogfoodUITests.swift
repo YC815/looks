@@ -330,4 +330,78 @@ final class DogfoodUITests: XCTestCase {
         XCTAssertTrue(el("home.newLook").exists)
         snap("home")
     }
+
+    /// 1／20：從首頁真的開系統選擇器選多張（先用 `simctl addmedia` 放進相簿）。
+    func testPickFromSystemPicker() throws {
+        app = XCUIApplication()
+        app.launch()
+        wait("home.pick").tap()
+        Thread.sleep(forTimeInterval: 8)
+        snap("picker")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.42)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
+        snap("picker-two")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.126)).tap()
+        wait("correction.next", timeout: 60)
+        wait("correction.section.fine", timeout: 60)
+        snap("picked-batch")
+    }
+
+    /// 13／11：步驟一挑出的那張，點進去看與改，按「好了」回總覽並標為已看；總覽的「下一步」不強制看完。
+    func testReviewPhotoDetailAndBack() throws {
+        launch(try fixture(["IMG_0221.HEIC", "IMG_0579.HEIC", "IMG_0594.HEIC", "IMG_0739.HEIC", "IMG_1056.HEIC"]))
+        wait("correction.section.fine", timeout: 90)
+        let review = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'review.'")).firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 10), "沒有挑出要看的照片")
+        review.tap()
+        wait("correction.next").tap()
+        let seen = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'review.'")).firstMatch
+        XCTAssertTrue(seen.waitForExistence(timeout: 10))
+        XCTAssertEqual(seen.value as? String, "已看")
+        snap("review-seen")
+        wait("correction.next").tap()
+        wait("look.current")
+    }
+
+    /// 批次步驟二：Look 鈕打開選擇列，選了就收起並套用到整批。
+    func testBatchLookPickerSheet() throws {
+        launch(try fixture(["IMG_0221.HEIC", "IMG_0579.HEIC", "IMG_0594.HEIC"]), extra: ["-step", "look"])
+        wait("look.current", timeout: 60).tap()
+        let tile = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'look.' AND NOT identifier IN {'look.current','look.modified'}"))
+            .element(boundBy: 3)
+        XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        snap("batch-look-sheet")
+        tile.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(tile.isHittable, "選完 Look 後選擇列應該收起")
+        snap("batch-look-applied")
+    }
+
+    /// 6：校正判斷錯：關掉白平衡看到變化，按還原回到建議值。
+    func testCorrectionToggleOffAndReset() throws {
+        launch(try fixture(["IMG_0046.HEIC"]))
+        wait("correction.next")
+        let toggle = wait("toggle.whiteBalance", timeout: 40)
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.tap()
+        XCTAssertEqual(el("toggle.whiteBalance").value as? String, "0")
+        snap("wb-off")
+        wait("correction.reset").tap()
+        XCTAssertEqual(el("toggle.whiteBalance").value as? String, "1", "還原後白平衡應該重新打開")
+    }
+
+    /// 12：點分組膠囊，旋鈕改調這一組（強度變成組強度），再點一次回到整批。
+    func testGroupChipSwitchesKnobScope() throws {
+        launch(try fixture(["IMG_0046.HEIC", "IMG_0221.HEIC", "IMG_0579.HEIC", "IMG_0594.HEIC", "IMG_0739.HEIC", "IMG_1056.HEIC", "IMG_9985.HEIC"]),
+               extra: ["-step", "look", "-lookIndex", "1"])
+        wait("slider.強度", timeout: 90)
+        let chip = el("group.0")
+        guard chip.waitForExistence(timeout: 60) else { throw XCTSkip("這批沒有分成多組") }
+        chip.tap()
+        XCTAssertTrue(el("slider.組強度").waitForExistence(timeout: 5), "點膠囊後沒有切到組強度")
+        snap("group-scope")
+        chip.tap()
+        XCTAssertTrue(el("slider.強度").waitForExistence(timeout: 5))
+    }
 }
