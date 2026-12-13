@@ -28,7 +28,7 @@ struct MixerTool: View {
             slider(\.saturation, "飽和度", gradient: [Color(white: 0.5), band.color])
             slider(\.luminance, "明度", gradient: [Color(white: 0.08), band.color, Color(white: 0.96)])
         }
-        .accessibilityIdentifier("panel.mixer")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("panel.mixer")
     }
 
     private func slider(_ field: WritableKeyPath<BandAdjustment, Double>, _ title: String, gradient: [Color]) -> some View {

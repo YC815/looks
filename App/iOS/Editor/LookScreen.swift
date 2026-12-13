@@ -9,7 +9,7 @@ struct LookScreen: View {
         GeometryReader { geo in
             VStack(spacing: 8) {
                 stage
-                LookControls(session: session, drawerMax: geo.size.height * 0.46)
+                LookControls(session: session, drawerMax: geo.size.height * 0.5)
             }
         }
         .padding(.bottom, 2)

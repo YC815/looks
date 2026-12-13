@@ -34,7 +34,7 @@ struct MasksTool: View {
             }
             if let i = index { sliders(i) }
         }
-        .accessibilityIdentifier("panel.masks")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("panel.masks")
         .onAppear {
             if !available(session.maskKind) { session.maskKind = .linear }
             if index == nil { select(session.maskKind) }

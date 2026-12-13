@@ -22,11 +22,11 @@ struct WheelsTool: View {
                                        set: { v in session.editLook("wheel.\(zone)") { $0[keyPath: path].amount = v }; session.pulseArea() }),
                        title: Self.names[zone],
                        samples: session.preview.wheelSamples[zone])
-                .frame(height: 220)
+                .frame(height: 176)
                 .onChange(of: session.activeLook[keyPath: path].hue) { _, _ in session.pulseArea() }
             PanelSlider(session: session, path: path.appending(path: \.luminance), name: "明度", icon: "sun.max", pulse: true)
             PanelSlider(session: session, path: \.grading.balance, name: "平衡", icon: "scale.3d", pulse: true)
         }
-        .accessibilityIdentifier("panel.wheels")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("panel.wheels")
     }
 }

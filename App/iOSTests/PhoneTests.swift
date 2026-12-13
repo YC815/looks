@@ -1,0 +1,107 @@
+import XCTest
+import LooksEngine
+@testable import Looks_iOS
+
+@MainActor
+final class PhoneTests: XCTestCase {
+    private func tempDir() -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func session(photos n: Int = 3) -> EditSession {
+        let lib = LookLibrary(directory: tempDir())
+        return EditSession(urls: (0..<n).map { URL(fileURLWithPath: "/tmp/p\($0).jpg") }, library: lib)
+    }
+
+    func testImporterKeepsReferencedFilesOnly() throws {
+        let keep = PhotoImporter.newURL(ext: "heic")
+        let drop = PhotoImporter.newURL(ext: "jpg")
+        try Data([1]).write(to: keep)
+        try Data([2]).write(to: drop)
+        PhotoImporter.cleanup(keeping: [keep.path])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: keep.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: drop.path))
+        try? FileManager.default.removeItem(at: keep)
+    }
+
+    func testImporterDefaultsExtension() {
+        XCTAssertEqual(PhotoImporter.newURL(ext: "").pathExtension, "heic")
+        XCTAssertEqual(PhotoImporter.newURL(ext: "JPG").pathExtension, "jpg")
+    }
+
+    func testExportStartsPendingAndReportsOutputs() {
+        let s = session(photos: 2)
+        let job = PhoneExport(items: s.makeExportJob(directory: tempDir()).items)
+        XCTAssertEqual(job.doneCount, 0)
+        XCTAssertFalse(job.isFinished)
+        XCTAssertFalse(job.hasStarted)
+        XCTAssertTrue(job.outputs.isEmpty)
+        XCTAssertTrue(job.failedIDs.isEmpty)
+    }
+
+    func testStrengthKnobUndoRedo() {
+        let s = session()
+        s.setKnob(.strength, 40)
+        s.endEditing()
+        XCTAssertEqual(s.knob(.strength), 40, accuracy: 0.001)
+        s.undo()
+        XCTAssertEqual(s.knob(.strength), 100, accuracy: 0.001)
+        s.redo()
+        XCTAssertEqual(s.knob(.strength), 40, accuracy: 0.001)
+    }
+
+    func testOnlyThisPhotoWritesDeltaAndClearRemovesIt() {
+        let s = session()
+        let id = s.photos[1].id
+        s.select(id)
+        s.onlyThisPhoto = true
+        s.setKnob(.strength, 50)
+        s.endEditing()
+        XCTAssertTrue(s.isEdited(id))
+        XCTAssertFalse(s.isEdited(s.photos[0].id))
+        s.clearDelta([id])
+        XCTAssertFalse(s.isEdited(id))
+    }
+
+    func testRemovePhotosKeepsAtLeastOne() {
+        let s = session(photos: 2)
+        s.removePhotos([s.photos[0].id])
+        XCTAssertEqual(s.photos.count, 1)
+        s.removePhotos([s.photos[0].id])
+        XCTAssertEqual(s.photos.count, 1)
+    }
+
+    func testLookImportRoundTrip() throws {
+        let lib = LookLibrary(directory: tempDir())
+        var look = Look(name: "測試")
+        look.basic.contrast = 0.3
+        let url = tempDir().appendingPathComponent("測試.look")
+        try LookFile.write(look, to: url)
+        let item = try lib.importFile(url)
+        XCTAssertEqual(item.name, "測試")
+        XCTAssertEqual(item.look.basic.contrast, 0.3, accuracy: 1e-9)
+    }
+
+    func testMixerBandHelpers() {
+        var mixer = ColorMixer()
+        mixer.updateBand(5) { $0.hue = 0.4 }
+        XCTAssertEqual(mixer.bandList[5].hue, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(mixer.blue.hue, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(mixer.bandList[0], BandAdjustment())
+    }
+
+    func testModifiedToolsFollowLook() {
+        let s = session()
+        XCTAssertTrue(s.phoneModifiedTools.isEmpty)
+        s.editLook("t") { $0.texture.grain = 0.4 }
+        XCTAssertEqual(s.phoneModifiedTools, [.texture])
+    }
+
+    func testSampleFileFallsBackToFakeScene() {
+        let model = AppModel(library: LookLibrary(directory: tempDir()), store: SessionStore(url: tempDir().appendingPathComponent("s.json")))
+        let url = PhoneFlow.sampleFile(model: model)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+    }
+}

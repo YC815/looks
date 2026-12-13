@@ -114,8 +114,10 @@ struct StepIndicator: View {
                         .frame(width: step == session.step ? 22 : 10, height: 6)
                 }
             }
-            Text(session.step.title).font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Tokens.Palette.textPrimary)
+            if !(session.isBatch && session.step == .look) {
+                Text(session.step.title).font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Tokens.Palette.textPrimary).lineLimit(1).fixedSize()
+            }
         }
         .padding(.horizontal, 14).frame(height: 40)
         .glassEffect(.regular, in: Capsule())

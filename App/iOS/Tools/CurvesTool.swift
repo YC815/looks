@@ -8,8 +8,8 @@ struct CurvesTool: View {
     var body: some View {
         CurveEditor(curves: session.bindLook(\.curves, key: "curves"),
                     histograms: session.preview.histogram, probeX: session.probeX)
-            .frame(height: 340)
+            .frame(height: 300)
             .padding(.horizontal, 4)
-            .accessibilityIdentifier("panel.curves")
+            .accessibilityElement(children: .contain).accessibilityIdentifier("panel.curves")
     }
 }

@@ -11,7 +11,7 @@ struct BasicTool: View {
             PanelTabs(items: [(0, "sun.max", "光"), (1, "paintpalette", "色")], selection: $s.basicPage)
             if session.basicPage == 0 { light } else { color }
         }
-        .accessibilityIdentifier("panel.basic")
+        .accessibilityElement(children: .contain).accessibilityIdentifier("panel.basic")
     }
 
     private var light: some View {
