@@ -1,0 +1,60 @@
+name: Looks
+options:
+  bundleIdPrefix: app.looks
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  LooksEngine:
+    path: Packages/LooksEngine
+targets:
+  Looks-iOS:
+    type: application
+    platform: iOS
+    sources: [App/Shared, App/iOS, App/Resources]
+    dependencies:
+      - package: LooksEngine
+        product: LooksEngine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.looks.ios
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    info:
+      path: App/iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Looks
+        UILaunchScreen: {}
+        NSPhotoLibraryUsageDescription: Looks 需要讀取你的照片，才能讓你選擇要調色的照片。
+        NSPhotoLibraryAddUsageDescription: Looks 需要權限，才能把調色後的照片另存到你的照片庫。
+  Looks-macOS:
+    type: application
+    platform: macOS
+    sources: [App/Shared, App/macOS, App/Resources]
+    dependencies:
+      - package: LooksEngine
+        product: LooksEngine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.looks.macos
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_USER_SELECTED_FILES: readwrite
+    info:
+      path: App/macOS/Info.plist
+      properties:
+        CFBundleDisplayName: Looks
+schemes:
+  Looks-iOS:
+    build:
+      targets:
+        Looks-iOS: all
+  Looks-macOS:
+    build:
+      targets:
+        Looks-macOS: all
