@@ -123,9 +123,11 @@ struct CorrectionScreen: View {
                         format: { String(format: "%+.2f", $0 / 100) }, onEditingChanged: session.editingChanged)
             LooksSlider(value: session.bindCorrection(\.blackPoint.value, scale: 1000, id: id, key: "black"),
                         range: -20...100, label: .name("黑點"), title: "黑點", suggested: auto.blackPoint.value * 1000,
+                        format: { String(format: "%+d", Int($0.rounded())) },
                         onEditingChanged: session.editingChanged)
             LooksSlider(value: session.bindCorrection(\.whitePoint.value, scale: 500, id: id, key: "white"),
                         range: -20...100, label: .name("白點"), title: "白點", suggested: auto.whitePoint.value * 500,
+                        format: { String(format: "%+d", Int($0.rounded())) },
                         onEditingChanged: session.editingChanged)
         case .rescue:
             LooksSlider(value: session.bindCorrection(\.foregroundRescue.value, scale: 100, id: id, key: "rescue"),

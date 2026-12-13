@@ -175,7 +175,9 @@ struct MaskHandles: View {
                 .onChanged { drag in
                     onBegin()
                     var geo = g
-                    let q = fromView(drag.location, fit: fit)
+                    let raw = fromView(drag.location, fit: fit)
+                    // 把手不離開照片邊緣。
+                    let q = CGPoint(x: min(max(raw.x, 0), fit.width), y: min(max(raw.y, 0), fit.height))
                     switch (h, mask.kind) {
                     case (.center, _): geo.moveCenter(to: q)
                     case (.a, .linear): geo.moveLinear(end: false, to: q)

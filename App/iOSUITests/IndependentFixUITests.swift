@@ -59,7 +59,50 @@ final class IndependentFixUITests: XCTestCase {
     func testCompareButtonInCorrection() throws {
         launch(try fixture(["IMG_0046.HEIC"]))
         let button = wait("compare.button")
+        XCTAssertTrue(app.staticTexts["校正前"].waitForExistence(timeout: 10), "分隔線沒標哪邊是校正前")
+        snap("correction-split")
         button.tap()
         XCTAssertTrue(app.staticTexts["原圖"].waitForExistence(timeout: 3))
+    }
+
+    private func drag(_ e: XCUIElement, from: CGFloat, to: CGFloat) {
+        e.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: e.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.5)))
+    }
+
+    /// #6 #7 #17：Look 改過才出現「存成 Look」；命名框一出現鍵盤就在，第一下點「儲存」就存；預設名不是「我的 Look 1」。
+    func testSaveLookEntryAndNaming() throws {
+        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "look", "-lookIndex", "1", "-tool", "basic"])
+        wait("panel.basic")
+        XCTAssertFalse(el("savelook.button").exists, "沒改動時不該出現存成 Look")
+        wait("param.對比").tap()
+        drag(wait("slider.對比"), from: 0.5, to: 0.8)
+        el("tool.basic").tap()
+        let save = wait("savelook.button")
+        snap("savelook-entry")
+        save.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "命名框出現時鍵盤沒有就緒")
+        let name = field.value as? String ?? ""
+        XCTAssertFalse(name.hasPrefix("我的 Look"), "預設名稱太籠統：\(name)")
+        XCTAssertFalse(name.isEmpty)
+        snap("savelook-alert")
+        app.alerts.buttons["儲存"].firstMatch.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(el("savelook.button").waitForExistence(timeout: 2), "存好後 Look 已是乾淨的，不該還有存成 Look")
+        XCTAssertEqual(el("top.step").value as? String, "2 / 3 Look", "只存 Look 不該跳去存檔頁")
+    }
+
+    /// #2：再開一批，舊的未完成還在，首頁並排列出。
+    func testUnfinishedSessionsAreKept() throws {
+        launch(try fixture(["IMG_0046.HEIC"]))
+        wait("top.back").tap()
+        XCTAssertTrue(wait("home.unfinished.0").exists)
+        app.terminate()
+        launch(try fixture(["IMG_0221.HEIC"]))
+        wait("top.back").tap()
+        XCTAssertTrue(wait("home.unfinished.1").exists, "第二批不該蓋掉第一批")
+        snap("home-two-unfinished")
     }
 }

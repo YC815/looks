@@ -24,18 +24,32 @@ struct ParamPanel: View {
     var body: some View {
         Group {
             if inline {
-                HStack(spacing: 4) { chips; selected.slider().id(selected.id) }
+                HStack(spacing: 4) { chips; sliderRow }
             } else {
-                VStack(spacing: 2) { chips; selected.slider().id(selected.id) }
+                VStack(spacing: 2) { chips; sliderRow }
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("panel.\(key)")
     }
 
+    /// 目前調的是哪一個，永遠寫在滑桿左邊（參數鈕捲出畫面也看得到）。
+    private var sliderRow: some View {
+        HStack(spacing: 4) {
+            Text(selected.name).font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.textSecondary)
+                .lineLimit(1).fixedSize().frame(minWidth: 28, alignment: .leading)
+                .accessibilityHidden(true)
+            selected.slider().id(selected.id)
+        }
+    }
+
     @ViewBuilder private var chips: some View {
         if params.count > 6 {
-            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 2) { chipList } }
-                .scrollClipDisabled()
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 2) { chipList } }
+                    .scrollClipDisabled()
+                    .onAppear { proxy.scrollTo(selected.id, anchor: .center) }
+                    .onChange(of: selected.id) { _, id in withAnimation(Tokens.Motion.fade) { proxy.scrollTo(id, anchor: .center) } }
+            }
         } else {
             HStack(spacing: 2) { chipList }
         }
@@ -47,17 +61,17 @@ struct ParamPanel: View {
             Button { withAnimation(Tokens.Motion.fade) { flow.param[key] = p.id }; Haptics.snap() } label: {
                 VStack(spacing: 2) {
                     Image(systemName: p.icon).font(.system(size: 16)).frame(height: 18)
+                        .overlay(alignment: .topTrailing) {
+                            if p.modified {
+                                Circle().fill(on ? Color.black : Tokens.Palette.textPrimary).frame(width: 5, height: 5).offset(x: 5, y: -2)
+                            }
+                        }
                     if !inline { Text(p.name).font(.system(size: 10, weight: .medium)).lineLimit(1) }
                 }
                 .foregroundStyle(on ? Color.black : Tokens.Palette.textSecondary)
                 .frame(minWidth: inline ? 40 : 46, maxWidth: inline ? 40 : .infinity)
                 .frame(height: inline ? 40 : 44)
                 .background { if on { Capsule().fill(Tokens.Palette.fill) } }
-                .overlay(alignment: .topTrailing) {
-                    if p.modified {
-                        Circle().fill(on ? Color.black : Tokens.Palette.textPrimary).frame(width: 5, height: 5).padding(.top, 5).padding(.trailing, 9)
-                    }
-                }
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)

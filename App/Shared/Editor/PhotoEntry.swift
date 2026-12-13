@@ -38,7 +38,7 @@ final class PhotoEntry: Identifiable {
 /// 讀圖與分析。在背景執行緒呼叫。
 enum PhotoLoader {
     static let proxyEdge = 1600
-    static let smallEdge = 360
+    static let smallEdge = 480
 
     struct Loaded: @unchecked Sendable {
         var proxy: CIImage

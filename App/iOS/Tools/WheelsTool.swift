@@ -23,7 +23,7 @@ struct WheelsTool: View {
                 .frame(width: 132, height: 132)
                 .onChange(of: session.activeLook[keyPath: path].hue) { _, _ in session.pulseArea() }
             VStack(spacing: 4) {
-                PanelTabs(items: (0..<3).map { ($0, Self.symbols[$0], Self.names[$0]) },
+                PanelTabs(items: (0..<3).map { ($0, Self.symbols[$0], Self.names[$0]) }, showsTitles: true,
                           selection: Binding(get: { session.wheelZone },
                                              set: { session.wheelZone = $0; session.pulseArea(hold: .milliseconds(1200)) }))
                 ParamPanel(key: "wheels", params: [

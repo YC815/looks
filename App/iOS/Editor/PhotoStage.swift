@@ -37,7 +37,8 @@ struct PhotoStage: View {
                         onHoldBegan: { holdBegan($0) },
                         onHoldEnded: { _ in holdEnded() },
                         onHoldDrag: { holdDragged($0) },
-                        canvasState: session.canvasState)
+                        canvasState: session.canvasState,
+                        splitLabels: images.comparison == nil ? nil : ("校正前", "校正後"))
                 .aspectRatio(CGFloat(images.main.width) / CGFloat(max(images.main.height, 1)), contentMode: .fit)
                 .overlay { maskHandles }
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -115,6 +116,9 @@ struct PhotoStage: View {
                 .accessibilityLabel("分析進度")
                 .accessibilityValue("\(session.analysisDone)/\(session.analysisTotal)")
                 .accessibilityIdentifier("analysis.progress")
+            }
+            if preview.areaVisible, preview.overlay != nil, session.tool == .mixer || session.tool == .wheels {
+                FlagBadge(text: "亮處會變", symbol: "circle.lefthalf.filled")
             }
             if session.holdMode != .none {
                 FlagBadge(text: session.holdMode == .original ? "原圖" : "沒套 Look", symbol: "eye")

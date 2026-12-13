@@ -14,6 +14,8 @@ struct PhotoCanvas: View {
     var onHoldEnded: (_ fingers: Int) -> Void = { _ in }
     var onHoldDrag: (CGSize) -> Void = { _ in }
     var onHover: (CGPoint?) -> Void = { _ in }
+    /// 分隔線兩側的短標籤（左、右）。
+    var splitLabels: (String, String)?
 
     @State private var state: PhotoCanvasState
     @State private var splitStart: Double?
@@ -24,7 +26,8 @@ struct PhotoCanvas: View {
          onHoldEnded: @escaping (Int) -> Void = { _ in },
          onHoldDrag: @escaping (CGSize) -> Void = { _ in },
          onHover: @escaping (CGPoint?) -> Void = { _ in },
-         canvasState: PhotoCanvasState? = nil) {
+         canvasState: PhotoCanvasState? = nil, splitLabels: (String, String)? = nil) {
+        self.splitLabels = splitLabels
         self._state = State(initialValue: canvasState ?? PhotoCanvasState())
         self.image = image
         self.overlay = overlay
@@ -88,6 +91,23 @@ struct PhotoCanvas: View {
         .position(x: state.viewSize.width / 2, y: state.viewSize.height / 2)
     }
 
+    private var splitTags: some View {
+        HStack(spacing: 14) {
+            if let (l, r) = splitLabels {
+                tag(l).fixedSize().frame(width: 0, alignment: .trailing)
+                tag(r).fixedSize().frame(width: 0, alignment: .leading)
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    private func tag(_ text: String) -> some View {
+        Text(text).font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.textPrimary)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill(Color.black.opacity(0.45)))
+            .allowsHitTesting(false)
+    }
+
     /// 分隔線只畫在影像範圍內：高度是縮放後的影像高，位置跟著平移。
     private func divider(fit: CGRect) -> some View {
         let x = state.viewSize.width / 2 + state.offset.width + (split - 0.5) * fit.width * state.scale
@@ -103,6 +123,7 @@ struct PhotoCanvas: View {
                 .glassEffect(.regular.interactive(), in: Circle())
         }
         .frame(width: Tokens.Size.touch, height: height)
+        .overlay(alignment: .top) { splitTags }
         .contentShape(Rectangle())
         .position(x: x, y: y)
         .gesture(

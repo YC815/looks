@@ -34,7 +34,8 @@ struct LookControls: View {
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .glassEffect(session.isBatch && session.scope == .this ? .regular.tint(Tokens.Palette.warning.opacity(0.3)) : .regular,
+                         in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .padding(.horizontal, 8)
             LooksToolBar(selection: $s.tool, modified: session.phoneModifiedTools)
                 .padding(.horizontal, 8)
@@ -77,6 +78,7 @@ struct LookControls: View {
                 .accessibilityIdentifier("look.current")
                 groupRow
                 Spacer(minLength: 0)
+                SaveLookButton(session: session)
             }
         } else {
             LookStrip(session: session, onPick: {})
@@ -205,8 +207,9 @@ struct LookStrip: View {
                         .accessibilityLabel("已修改").accessibilityIdentifier("look.modified")
                 }
                 Spacer()
+                SaveLookButton(session: session)
             }
-            .frame(height: 24).padding(.horizontal, 4)
+            .frame(height: 32).padding(.horizontal, 4)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {

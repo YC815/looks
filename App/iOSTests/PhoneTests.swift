@@ -150,4 +150,71 @@ final class PhoneTests: XCTestCase {
         now.undo()
         XCTAssertEqual(now.knob(.strength), 100, accuracy: 0.001)
     }
+
+    // MARK: 新增 Look 的四條路（補測）
+
+    private let samples = "/Users/yushunchen/.z/pr/color-coach/samples"
+
+    private func sampleImage() -> SampleImage {
+        let url = URL(fileURLWithPath: "\(samples)/photos/IMG_0046.HEIC")
+        return SampleImage(image: CIImage(cgImage: PhotoLoader.thumbnail(url, edge: 480)!))
+    }
+
+    /// 用 `samples/references` 的參考圖建立「相近」：有結果、名稱不重複字。
+    func testSimilarLookFromReferenceImage() async throws {
+        let m = PhoneNewLookModel()
+        let ref = URL(fileURLWithPath: "\(samples)/references/IMG_0446.JPG")
+        await m.similar(url: ref, sample: sampleImage())
+        XCTAssertNil(m.error)
+        XCTAssertNotNil(m.look)
+        XCTAssertNotNil(m.result)
+        XCTAssertEqual(m.name, "相近")
+        XCTAssertFalse(m.name.contains("相近 相近"))
+    }
+
+    func testPairedFitFromBeforeAfterPhotos() async throws {
+        let m = PhoneNewLookModel()
+        let photo = URL(fileURLWithPath: "\(samples)/photos/IMG_0046.HEIC")
+        m.before = [photo]
+        m.after = [photo]
+        await m.paired(sample: sampleImage())
+        XCTAssertNil(m.error)
+        XCTAssertNotNil(m.look?.baseLUT)
+        XCTAssertNotNil(m.report)
+    }
+
+    func testCubeImportAndBadCube() async throws {
+        let dir = tempDir()
+        var text = "TITLE \"id\"\nLUT_3D_SIZE 2\n"
+        for b in 0..<2 { for g in 0..<2 { for r in 0..<2 { text += "\(r) \(g) \(b)\n" } } }
+        let good = dir.appendingPathComponent("測試.cube")
+        try text.write(to: good, atomically: true, encoding: .utf8)
+        let m = PhoneNewLookModel()
+        await m.cube(url: good, sample: sampleImage())
+        XCTAssertNil(m.error)
+        XCTAssertEqual(m.name, "測試")
+        XCTAssertNotNil(m.look?.baseLUT)
+
+        let bad = dir.appendingPathComponent("壞.cube")
+        try "not a cube".write(to: bad, atomically: true, encoding: .utf8)
+        await m.cube(url: bad, sample: sampleImage())
+        XCTAssertNotNil(m.error)
+        XCTAssertNil(m.look)
+    }
+
+    func testLookNamingAvoidsCollisions() {
+        let lib = LookLibrary(directory: tempDir())
+        let first = lib.builtins[0]
+        XCTAssertEqual(lib.suggestedName(from: first), "\(first.name) 2")
+        XCTAssertTrue(lib.suggestedName(from: nil, now: Date(timeIntervalSince1970: 0)).hasPrefix("Look "))
+        var look = first.look
+        look.id = UUID()
+        look.name = "\(first.name) 2"
+        try? lib.save(look)
+        XCTAssertEqual(lib.suggestedName(from: first), "\(first.name) 3")
+        let dup = try? lib.duplicate(look.id)
+        XCTAssertEqual(dup?.name, "\(first.name) 2 副本")
+        let dup2 = try? lib.duplicate(look.id)
+        XCTAssertEqual(dup2?.name, "\(first.name) 2 副本 2")
+    }
 }

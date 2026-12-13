@@ -24,7 +24,7 @@ struct SaveLookView: View {
         }
         .padding(24).frame(width: 360)
         .onAppear {
-            name = "我的 Look \(model.library.custom.count + 1)"
+            name = model.library.suggestedName(from: model.session.flatMap { model.library.item($0.activeSourceID) })
             focused = true
         }
     }

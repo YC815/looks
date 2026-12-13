@@ -175,9 +175,10 @@ struct LooksSlider: View {
     }
 
     @ViewBuilder private func bubble(x: CGFloat) -> some View {
-        if dragging {
+        // 右側已固定顯示數值時，泡泡只在精細微調時出現（只放倍率），免得跟右側數字重複又蓋住上方圖示。
+        if dragging && (!showsValue || factor < 0.95) {
             HStack(spacing: 4) {
-                Text(format(value)).font(Tokens.Font.value)
+                if !showsValue { Text(format(value)).font(Tokens.Font.value) }
                 if factor < 0.95 {
                     Text("×\(factor < 0.15 ? "0.1" : String(format: "%.1f", factor))")
                         .font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.warning)

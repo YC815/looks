@@ -20,14 +20,16 @@ struct RootView: View {
         }
         .background(Tokens.Palette.background.ignoresSafeArea())
         .looksDarkSurface()
+        .tint(Tokens.Palette.textPrimary)
         .animation(Tokens.Motion.fade, value: model.session?.id)
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .lookDetail(let id): LookDetailSheet(lookID: id)
             case .newLook: NewLookSheet()
-            case .saveLook: SaveLookSheet()
+            case .saveLook: EmptyView()
             }
         }
+        .saveLookPrompt()
         .environment(flow)
         .confirmationDialog("未完成已滿 \(SessionStore.limit) 個", isPresented: Binding(
             get: { model.pendingOpen != nil }, set: { if !$0 { model.cancelPendingOpen() } }), titleVisibility: .visible) {
@@ -50,7 +52,7 @@ struct RootView: View {
                 switch args[i + 1] {
                 case "new": model.sheet = .newLook
                 case "detail": model.sheet = model.library.all.first.map { .lookDetail($0.id) }
-                case "save": model.sheet = .saveLook
+                case "save": flow.lookName = "Look"; flow.namingLook = true
                 default: break
                 }
             }

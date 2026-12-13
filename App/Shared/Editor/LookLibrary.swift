@@ -82,6 +82,23 @@ final class LookLibrary {
         return item
     }
 
+    /// 不跟現有 Look 重名：重名就加序號（「清透 2」）。
+    func uniqueName(_ base: String) -> String {
+        let taken = Set(all.map(\.name))
+        guard taken.contains(base) else { return base }
+        var n = 2
+        while taken.contains("\(base) \(n)") { n += 1 }
+        return "\(base) \(n)"
+    }
+
+    /// 存成 Look 的預設名稱：從某個 Look 改來的就用它的名字加序號，否則用日期（「Look 12/14」）。
+    func suggestedName(from source: LookItem?, now: Date = Date()) -> String {
+        if let source { return uniqueName(source.name) }
+        let f = DateFormatter()
+        f.dateFormat = "M/d"
+        return uniqueName("Look \(f.string(from: now))")
+    }
+
     func rename(_ id: UUID, to name: String) throws {
         guard var item = custom.first(where: { $0.id == id }) else { throw LibraryError.readOnly }
         item.look.name = name
@@ -93,7 +110,7 @@ final class LookLibrary {
     func duplicate(_ id: UUID) throws -> LookItem {
         guard var look = item(id)?.look else { throw LibraryError.missing }
         look.id = UUID()
-        look.name += " 副本"
+        look.name = uniqueName(look.name + " 副本")
         let new = try save(look)
         if let thumb = thumbnails[id] { setThumbnail(thumb, for: new.id) }
         return new
@@ -139,7 +156,7 @@ final class LookLibrary {
         guard !pending.isEmpty else { return }
         Task.detached(priority: .utility) {
             for item in pending {
-                guard let image = RenderEngine.shared.thumbnail(of: sample, look: item.look, edge: 200) else { continue }
+                guard let image = RenderEngine.shared.thumbnail(of: sample, look: item.look, edge: 420) else { continue }
                 await self.setThumbnail(image, for: item.id)
             }
         }

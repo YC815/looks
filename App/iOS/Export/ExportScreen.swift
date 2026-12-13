@@ -67,7 +67,7 @@ struct ExportScreen: View {
     private var grid: some View {
         ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                ForEach(session.orderedPhotos) { cell($0) }
+                ForEach(session.photos.filter(\.needsReview) + session.photos.filter { !$0.needsReview }) { cell($0) }
             }
             .padding(.horizontal, 12)
         }
@@ -137,17 +137,24 @@ struct ExportScreen: View {
         }
     }
 
+    /// 之前存過、但畫面之後又改了：再存會在相簿另外多一份。
+    private var prior: Int { session.exportIsStale ? (session.export?.doneCount ?? 0) : 0 }
+
     private func idle(remaining: Int, empty: Bool, start: @escaping () -> Void) -> some View {
         VStack(spacing: 8) {
             if session.lookModified {
-                Button { model.sheet = .saveLook } label: {
+                Button { flow.beginNamingLook(session, model: model, thenExport: false) } label: {
                     Label("存成 Look", systemImage: "plus.square.on.square").font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Tokens.Palette.textPrimary).frame(maxWidth: .infinity, minHeight: 44).contentShape(Capsule())
                 }
                 .buttonStyle(.plain).glassEffect(.regular.interactive(), in: Capsule())
                 .accessibilityIdentifier("export.saveLook")
             }
-            PrimaryButton(title: "存 \(remaining) 張", symbol: nil, action: start)
+            if prior > 0 {
+                Label("已存過 \(prior) 張", systemImage: "checkmark.circle").font(Tokens.Font.value)
+                    .foregroundStyle(Tokens.Palette.textSecondary).accessibilityIdentifier("export.alreadySaved")
+            }
+            PrimaryButton(title: prior > 0 ? "再存 \(remaining) 張" : "存 \(remaining) 張", symbol: nil, action: start)
                 .disabled(empty)
                 .accessibilityIdentifier("export.start")
         }
@@ -169,6 +176,9 @@ struct ExportScreen: View {
     }
 
     private func finished(_ job: ExportJob) -> some View {
+        VStack(spacing: 8) {
+            Label("已存進相簿「Looks」", systemImage: "photo.on.rectangle").font(Tokens.Font.value)
+                .foregroundStyle(Tokens.Palette.textSecondary).accessibilityIdentifier("export.album")
         HStack(spacing: 10) {
             ShareLink(items: job.items.map(\.output)) {
                 Image(systemName: "square.and.arrow.up").font(.system(size: 19, weight: .semibold))
@@ -178,6 +188,7 @@ struct ExportScreen: View {
             .accessibilityLabel("分享").accessibilityIdentifier("export.share")
             PrimaryButton(title: "完成", symbol: "checkmark") { flow.finishSession(model: model) }
                 .accessibilityIdentifier("export.done")
+        }
         }
     }
 }

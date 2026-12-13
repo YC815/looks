@@ -45,7 +45,7 @@ struct EditorScreen: View {
         if let item = sourceItem, !item.isBuiltin {
             Button("更新這個 Look") { update(item) }
         }
-        Button("另存新的 Look") { model.sheet = .saveLook }
+        Button("另存新的 Look") { flow.beginNamingLook(session, model: model, thenExport: true) }
         if !flow.isLookEdit(session) {
             Button("只用在這次") { goExport() }
         }
