@@ -35,11 +35,11 @@ struct SaveLookSheet: View {
 
     private func save() {
         guard !trimmed.isEmpty, let s = model.session else { return }
-        var look = s.state.look
+        var look = s.activeLook
         look.id = UUID()
         look.name = trimmed
         guard (try? model.library.save(look)) != nil else { return }
-        s.edit { $0.look = look; $0.lookSourceID = look.id }
+        s.adoptSaved(look)
         s.invalidateLookThumbs()
         model.library.refreshThumbnails(sample: model.sample)
         model.sheet = nil

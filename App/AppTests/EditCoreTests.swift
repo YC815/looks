@@ -122,6 +122,70 @@ final class EditCoreTests: XCTestCase {
         XCTAssertEqual(s.activeLook.basic.contrast, 0.5, accuracy: 1e-9)
     }
 
+    /// 單張差異逐參數：單張只記動過的那根，整批之後改同一區塊的其他參數仍套到這張。
+    func testThisScopeOverrideIsPerParameter() {
+        let s = session()
+        s.editLook("a") { $0.basic.exposure = 0.3 }
+        s.endEditing()
+        let id = s.photos[1].id
+        s.select(id)
+        s.scope = .this
+        s.editLook("b") { $0.basic.exposure = 0.8 }
+        s.endEditing()
+        XCTAssertEqual(s.state.overrides[id]?.numbers, ["basic.exposure": 0.8])
+        s.scope = .all
+        s.editLook("c") { $0.basic.contrast = 0.5; $0.mixer.red.hue = 0.2 }
+        s.endEditing()
+        let look = s.state.look(for: id)
+        XCTAssertEqual(look.basic.exposure, 0.8, accuracy: 1e-9)    // 這張自己動過的
+        XCTAssertEqual(look.basic.contrast, 0.5, accuracy: 1e-9)    // 同一區塊沒動過的跟整批
+        XCTAssertEqual(look.mixer.red.hue, 0.2, accuracy: 1e-9)
+        XCTAssertEqual(s.state.look(for: s.photos[0].id).basic.exposure, 0.3, accuracy: 1e-9)
+    }
+
+    func testThisScopeCurveOverrideIsPerChannel() {
+        let s = session()
+        let id = s.photos[1].id
+        s.select(id)
+        s.scope = .this
+        let pts = [CurvePoint(x: 0, y: 0), CurvePoint(x: 0.5, y: 0.6), CurvePoint(x: 1, y: 1)]
+        s.editLook("a") { $0.curves.red = pts }
+        s.endEditing()
+        XCTAssertEqual(s.state.overrides[id]?.curves.keys.sorted(), ["red"])
+        s.scope = .all
+        s.editLook("b") { $0.curves.blue = pts }
+        s.endEditing()
+        XCTAssertEqual(s.state.look(for: id).curves.red, pts)
+        XCTAssertEqual(s.state.look(for: id).curves.blue, pts)
+        XCTAssertTrue(s.state.look(for: s.photos[0].id).curves.red.isEmpty)
+    }
+
+    func testLegacyBlockOverrideDecodesToParameters() throws {
+        var basic = BasicAdjustments()
+        basic.exposure = 0.4
+        let json = #"{"basic":\#(String(data: try JSONEncoder().encode(basic), encoding: .utf8)!)}"#
+        let o = try JSONDecoder().decode(LookOverride.self, from: Data(json.utf8))
+        var batch = Look.neutral
+        batch.basic.contrast = 0.3
+        let out = o.resolve(batch)
+        XCTAssertEqual(out.basic.exposure, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(out.basic.contrast, 0, accuracy: 1e-9)   // 舊版整塊覆寫，行為不變
+        let back = try JSONDecoder().decode(LookOverride.self, from: JSONEncoder().encode(o))
+        XCTAssertEqual(back, o)
+    }
+
+    func testEveryNumericLookParameterIsRegistered() throws {
+        // 以 JSON 數出 Look 裡的數值葉節點（不含 curves、masks、baseLUT），應該和登記表一樣多。
+        let data = try JSONEncoder().encode(Look.neutral)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        func leaves(_ v: Any) -> Int {
+            if let d = v as? [String: Any] { return d.values.map(leaves).reduce(0, +) }
+            return v is NSNumber ? 1 : 0
+        }
+        let blocks = ["basic", "mixer", "grading", "texture"]
+        XCTAssertEqual(blocks.map { leaves(root[$0] as Any) }.reduce(0, +), LookParams.numbers.count)
+    }
+
     func testThisScopeEditBackToBatchValueDropsOverride() {
         let s = session()
         let id = s.photos[1].id
@@ -235,17 +299,58 @@ final class EditCoreTests: XCTestCase {
         XCTAssertEqual(s.state.application(for: ids[3]).strength, 0.2, accuracy: 1e-9)
     }
 
-    func testMonochromeLookIgnoresGroupStrength() throws {
+    /// 黑白 Look 的強度由引擎處理（強度低於 100% 仍保持黑白），App 不再特例。
+    func testGroupStrengthAppliesToEveryLook() throws {
         let s = session(photos: 2)
         let ids = s.photos.map(\.id)
         let ink = try XCTUnwrap(s.library.builtins.first { $0.name == "墨影" })
-        XCTAssertTrue(ink.look.isMonochrome)
-        XCTAssertFalse(try XCTUnwrap(s.library.builtins.first { $0.name == "暮色" }).look.isMonochrome)
         s.replaceState { $0.groups = [PhotoGroup(label: "黃昏", photoIDs: ids, strengthScale: 0.66)] }
-        s.applyLook(s.library.builtins[0])
-        XCTAssertEqual(s.state.application(for: ids[0]).strength, 0.66, accuracy: 1e-9)
         s.applyLook(ink)
-        XCTAssertEqual(s.state.application(for: ids[0]).strength, 1, accuracy: 1e-9)
+        XCTAssertEqual(s.state.application(for: ids[0]).strength, 0.66, accuracy: 1e-9)
+    }
+
+    func testBuiltinNamesAreTheEngineSix() {
+        let names = Set(session().library.builtins.map(\.name))
+        XCTAssertEqual(names, ["清透", "林蔭", "藍調", "霧面", "暮色", "墨影"])
+    }
+
+    /// 內建的不該存成使用者檔案：庫載入時清掉誤存的副本。
+    func testLibraryDropsStoredCopiesOfBuiltins() throws {
+        let dir = tempDir()
+        try LookFile.write(BuiltinLooks.all[0], to: dir.appendingPathComponent("\(BuiltinLooks.all[0].id.uuidString).look"))
+        var mine = Look(name: "我的")
+        mine.basic.exposure = 0.2
+        try LookFile.write(mine, to: dir.appendingPathComponent("\(mine.id.uuidString).look"))
+        let lib = LookLibrary(directory: dir)
+        XCTAssertEqual(lib.custom.map(\.name), ["我的"])
+        XCTAssertEqual(lib.all.count, 7)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).count, 1)
+    }
+
+    /// 舊工作階段指著已不存在的 Look：來源清掉，Look 內容留著。
+    func testRestoreDropsUnknownLookSource() throws {
+        var state = EditState()
+        state.look.basic.exposure = 0.3
+        state.lookSourceID = UUID()
+        let gone = UUID()
+        state.overrides[UUID()] = LookOverride(whole: Look(name: "x"), wholeSourceID: gone)
+        let cleaned = state.droppingUnknownSources { _ in false }
+        XCTAssertNil(cleaned.lookSourceID)
+        XCTAssertEqual(cleaned.look.basic.exposure, 0.3, accuracy: 1e-9)
+        XCTAssertNil(cleaned.overrides.values.first?.wholeSourceID)
+    }
+
+    func testAddPhotosKeepsStateAndHistory() throws {
+        let s = session(photos: 2)
+        s.setKnob(.warmth, 30)
+        s.endEditing()
+        let dir = tempDir()
+        let file = dir.appendingPathComponent("new.jpg")
+        try Data([0]).write(to: file)
+        s.addPhotos([file, file, s.photos[0].url])   // 重複與已有的不加
+        XCTAssertEqual(s.photos.count, 3)
+        XCTAssertEqual(s.state.application.warmth, 0.3, accuracy: 1e-9)
+        XCTAssertTrue(s.history.canUndo)
     }
 
     func testLookLibraryRoundTrip() throws {

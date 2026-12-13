@@ -49,6 +49,12 @@ final class LookLibrary {
             .filter { $0.pathExtension == LookFile.fileExtension }
             .compactMap { url in
                 guard let look = try? LookFile.read(url) else { return nil }
+                // 內建的資料在引擎裡，不該有使用者檔案；舊版或誤存的副本清掉，免得重複出現。
+                if BuiltinLooks.look(id: look.id) != nil {
+                    try? FileManager.default.removeItem(at: url)
+                    try? FileManager.default.removeItem(at: thumbURL(look.id))
+                    return nil
+                }
                 let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
                 return (date ?? .distantPast, look)
             }

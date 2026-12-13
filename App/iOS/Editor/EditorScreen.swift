@@ -35,7 +35,7 @@ struct EditorScreen: View {
 
     // MARK: 存檔
 
-    private var sourceItem: LookItem? { session.library.item(session.state.lookSourceID) }
+    private var sourceItem: LookItem? { session.library.item(session.activeSourceID) }
 
     private func requestSave() {
         if flow.isLookEdit(session) || session.lookModified { saveChoice = true } else { goExport() }
@@ -53,11 +53,11 @@ struct EditorScreen: View {
     }
 
     private func update(_ item: LookItem) {
-        var look = session.state.look
+        var look = session.activeLook
         look.id = item.id
         look.name = item.name
         try? session.library.save(look)
-        session.edit { $0.look = look }
+        session.adoptSaved(look)
         session.invalidateLookThumbs()
         model.library.refreshThumbnails(sample: model.sample)
         if flow.isLookEdit(session) {

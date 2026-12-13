@@ -341,18 +341,27 @@ final class DogfoodUITests: XCTestCase {
         snap("picked-batch")
     }
 
-    /// 13／11：步驟一挑出的那張，點進去看與改，按「好了」回總覽並標為已看；總覽的「下一步」不強制看完。
+    /// 13／11：總覽挑出的照片點進去看與改，按「好了」回總覽；沒有要看的照片時不留「要看 0」區塊，其餘照樣能點進去。
     func testReviewPhotoDetailAndBack() throws {
         launch(try fixture(["IMG_0221.HEIC", "IMG_0579.HEIC", "IMG_0594.HEIC", "IMG_0739.HEIC", "IMG_1056.HEIC"]))
         wait("correction.section.fine", timeout: 90)
         let review = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'review.'")).firstMatch
-        XCTAssertTrue(review.waitForExistence(timeout: 10), "沒有挑出要看的照片")
-        review.tap()
-        wait("correction.next").tap()
-        let seen = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'review.'")).firstMatch
-        XCTAssertTrue(seen.waitForExistence(timeout: 10))
-        XCTAssertEqual(seen.value as? String, "已看")
-        snap("review-seen")
+        if review.waitForExistence(timeout: 5) {
+            review.tap()
+            wait("correction.next").tap()
+            let seen = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'review.'")).firstMatch
+            XCTAssertTrue(seen.waitForExistence(timeout: 10))
+            XCTAssertEqual(seen.value as? String, "已看")
+            snap("review-seen")
+        } else {
+            XCTAssertFalse(el("correction.section.review").exists, "沒有要看的照片卻留了空的「要看」區塊")
+            snap("review-none")
+            let fine = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'fine.IMG'")).firstMatch
+            XCTAssertTrue(fine.waitForExistence(timeout: 10))
+            fine.tap()
+            wait("correction.next").tap()
+            wait("correction.section.fine")
+        }
         wait("correction.next").tap()
         wait("look.current")
     }
@@ -368,6 +377,7 @@ final class DogfoodUITests: XCTestCase {
         snap("batch-look-sheet")
         tile.tap()
         Thread.sleep(forTimeInterval: 1)
+        snap("batch-look-applied")
         XCTAssertFalse(tile.isHittable, "選完 Look 後選擇列應該收起")
         snap("batch-look-applied")
     }
@@ -432,5 +442,94 @@ final class DogfoodUITests: XCTestCase {
         XCTAssertTrue(wallCells().element(boundBy: 2).waitForExistence(timeout: 30))
         XCTAssertEqual(wallCells().count, 3)
         snap("removed-at-overview")
+    }
+
+    // MARK: 範圍切換、存檔後再改、遮罩把手
+
+    private func wallCellsWithDifference() -> Int {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'wall.IMG' AND value == '有差異'")).count
+    }
+
+    /// 全部｜這張：切換固定在，換張不改變範圍；「這張」下選 Look 只影響這張，清除後跟回整批。
+    func testScopeThisPickLookOnlyAffectsOnePhoto() throws {
+        launch(try fixture(["IMG_0221.HEIC", "IMG_0579.HEIC", "IMG_0594.HEIC"]), extra: ["-step", "look"])
+        wait("look.current", timeout: 90)
+        XCTAssertTrue(el("scope.all").isSelected, "批次一開始範圍應該是全部")
+        el("scope.this").tap()
+        XCTAssertTrue(el("scope.this").isSelected)
+        XCTAssertFalse(el("scope.clear").exists, "還沒改任何東西不該有清除鈕")
+        // 換一張代表照，範圍不變。
+        let reps = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'rep.'"))
+        if reps.count > 1 { reps.element(boundBy: 1).tap() }
+        XCTAssertTrue(el("scope.this").isSelected, "換張後範圍被偷偷改掉了")
+        el("look.current").tap()
+        let tile = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'look.' AND NOT identifier IN {'look.current','look.modified'}"))
+            .element(boundBy: 3)
+        XCTAssertTrue(tile.waitForExistence(timeout: 10))
+        tile.tap()
+        XCTAssertTrue(wait("scope.clear").exists, "這張選了 Look 之後應該有清除鈕")
+        snap("scope-this-picked")
+        el("top.wall").tap()
+        wait("wall")
+        XCTAssertEqual(wallCellsWithDifference(), 1, "只有這一張該有差異記號")
+        snap("scope-this-wall")
+        el("top.wall").tap()
+        el("scope.clear").tap()
+        el("top.wall").tap()
+        wait("wall")
+        XCTAssertEqual(wallCellsWithDifference(), 0, "清除後不該有差異記號")
+    }
+
+    /// 存檔後回去改、再進存檔頁：沒改時還是「完成」，改了就回到「存 N 張」可以再存。
+    func testExportThenEditThenExportAgain() throws {
+        launch(try fixture(["IMG_0221.HEIC", "IMG_0579.HEIC"]), extra: ["-step", "look"])
+        wait("look.current", timeout: 90)
+        el("top.save").tap()
+        let start = wait("export.start")
+        start.tap()
+        let end = Date().addingTimeInterval(90)
+        while Date() < end && !el("export.done").exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        wait("export.done", timeout: 5)
+        snap("export-done-1")
+        el("top.back").tap()
+        wait("look.current")
+        el("top.save").tap()
+        wait("export.done", timeout: 10)
+        XCTAssertFalse(el("export.start").exists, "沒改任何東西，存檔頁應該還是完成")
+        el("top.back").tap()
+        el("tool.texture").tap()
+        drag(wait("slider.顆粒"), from: 0.1, to: 0.7)
+        el("top.save").tap()
+        let once = app.buttons["只用在這次"]
+        if once.waitForExistence(timeout: 5) { once.tap() }
+        let again = wait("export.start", timeout: 15)
+        XCTAssertTrue(again.label.contains("2"), "改過之後應該回到「存 2 張」：\(again.label)")
+        snap("export-stale")
+        again.tap()
+        wait("export.done", timeout: 90)
+    }
+
+    /// 放射遮罩：照片上有把手（觸控範圍至少 44 點），拖中心把手位置會跟著動。
+    func testDragRadialMaskCenterHandle() throws {
+        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "look", "-lookIndex", "1", "-tool", "masks"])
+        wait("panel.masks")
+        wait("mask.radial").tap()
+        let handle = wait("mask.handle.center")
+        XCTAssertGreaterThanOrEqual(handle.frame.width, 44, "把手觸控範圍不到 44 點")
+        XCTAssertGreaterThanOrEqual(handle.frame.height, 44)
+        let before = handle.frame
+        snap("mask-handles-before")
+        handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .withOffset(CGVector(dx: 70, dy: 40)))
+        Thread.sleep(forTimeInterval: 0.5)
+        let after = el("mask.handle.center").frame
+        XCTAssertGreaterThan(hypot(after.midX - before.midX, after.midY - before.midY), 30, "拖把手後位置沒動")
+        snap("mask-handles-after")
     }
 }

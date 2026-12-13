@@ -88,10 +88,10 @@ struct CorrectionOverview: View {
     private var fineSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             header("checkmark.circle", "\(fine.count) 張沒問題", tone: Tokens.Palette.textSecondary, id: "fine")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: review.isEmpty ? 3 : 6), spacing: 6) {
                 ForEach(fine) { e in
                     Button { open(e) } label: {
-                        PhotoCell(image: session.preview.thumbs[e.id], radius: 6)
+                        PhotoCell(image: session.preview.thumbs[e.id], radius: review.isEmpty ? 10 : 6)
                             .overlay(alignment: .bottomTrailing) { PickMark(id: e.id) }
                     }
                         .buttonStyle(.plain)

@@ -88,8 +88,11 @@ struct PhotoCanvas: View {
         .position(x: state.viewSize.width / 2, y: state.viewSize.height / 2)
     }
 
+    /// 分隔線只畫在影像範圍內：高度是縮放後的影像高，位置跟著平移。
     private func divider(fit: CGRect) -> some View {
         let x = state.viewSize.width / 2 + state.offset.width + (split - 0.5) * fit.width * state.scale
+        let y = state.viewSize.height / 2 + state.offset.height
+        let height = fit.height * state.scale
         return ZStack {
             Rectangle().fill(.white).frame(width: 2)
                 .shadow(color: .black.opacity(0.4), radius: 2)
@@ -99,9 +102,9 @@ struct PhotoCanvas: View {
                 .frame(width: 40, height: 40)
                 .glassEffect(.regular.interactive(), in: Circle())
         }
-        .frame(width: Tokens.Size.touch)
+        .frame(width: Tokens.Size.touch, height: height)
         .contentShape(Rectangle())
-        .position(x: x, y: state.viewSize.height / 2)
+        .position(x: x, y: y)
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { g in

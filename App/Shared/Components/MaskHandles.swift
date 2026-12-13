@@ -67,6 +67,8 @@ struct MaskHandles: View {
     var onEnd: () -> Void
 
     private static let space = "maskHandles"
+    /// 觸控範圍：圓點很小，點得到的區域至少 44 點。
+    static let hitSize: CGFloat = 44
 
     private enum Handle: Hashable { case center, a, b }
 
@@ -164,7 +166,7 @@ struct MaskHandles: View {
             .overlay(Circle().stroke(Color.white, lineWidth: 2))
             .frame(width: filled ? 14 : 16, height: filled ? 14 : 16)
             .shadow(color: .black.opacity(0.5), radius: 2)
-            .padding(12)
+            .frame(width: Self.hitSize, height: Self.hitSize)
             .contentShape(Circle())
             .position(v)
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))

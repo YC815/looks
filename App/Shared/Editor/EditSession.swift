@@ -390,8 +390,8 @@ final class EditSession {
 
     /// 加照片進這一批。已有的不重複加；分組重算，其餘（校正、Look、單張例外）保留。
     func addPhotos(_ urls: [URL]) {
-        let known = Set(photos.map(\.url))
-        let fresh = urls.filter { !known.contains($0) }.map { PhotoEntry(url: $0) }
+        var known = Set(photos.map(\.url))
+        let fresh = urls.filter { known.insert($0).inserted }.map { PhotoEntry(url: $0) }
         guard !fresh.isEmpty else { return }
         photos.append(contentsOf: fresh)
         replaceState { $0.groups = [] }

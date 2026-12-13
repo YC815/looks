@@ -39,7 +39,7 @@ struct PhoneWall: View {
             Image(systemName: s.symbol).font(.system(size: 14, weight: .semibold))
             Text("\(s.photos.count)").font(Tokens.Font.value)
             if let g = s.groupIndex {
-                PhoneSlider(value: session.groupStrengthBinding(g), range: 0...100,
+                LooksSlider(value: session.groupStrengthBinding(g), range: 0...100,
                             title: "\(s.title)強度", format: { "\(Int($0))%" }, resetTo: 100, showsValue: false,
                             onEditingChanged: { if !$0 { session.endEditing() } })
             }

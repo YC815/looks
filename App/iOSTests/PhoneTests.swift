@@ -35,12 +35,13 @@ final class PhoneTests: XCTestCase {
 
     func testExportStartsPendingAndReportsOutputs() {
         let s = session(photos: 2)
-        let job = PhoneExport(items: s.makeExportJob(directory: tempDir()).items)
+        for e in s.photos { e.status = .ready }
+        let job = s.makeExportJob(directory: tempDir())
         XCTAssertEqual(job.doneCount, 0)
         XCTAssertFalse(job.isFinished)
-        XCTAssertFalse(job.hasStarted)
-        XCTAssertTrue(job.outputs.isEmpty)
+        XCTAssertFalse(job.isRunning)
         XCTAssertTrue(job.failedIDs.isEmpty)
+        XCTAssertFalse(job.permissionDenied)
     }
 
     func testStrengthKnobUndoRedo() {
@@ -58,7 +59,7 @@ final class PhoneTests: XCTestCase {
         let s = session()
         let id = s.photos[1].id
         s.select(id)
-        s.onlyThisPhoto = true
+        s.scope = .this
         s.setKnob(.strength, 50)
         s.endEditing()
         XCTAssertTrue(s.isEdited(id))
@@ -88,10 +89,10 @@ final class PhoneTests: XCTestCase {
 
     func testMixerBandHelpers() {
         var mixer = ColorMixer()
-        mixer.updateBand(5) { $0.hue = 0.4 }
-        XCTAssertEqual(mixer.bandList[5].hue, 0.4, accuracy: 1e-9)
+        mixer.setBand(5) { $0.hue = 0.4 }
+        XCTAssertEqual(mixer.bands[5].hue, 0.4, accuracy: 1e-9)
         XCTAssertEqual(mixer.blue.hue, 0.4, accuracy: 1e-9)
-        XCTAssertEqual(mixer.bandList[0], BandAdjustment())
+        XCTAssertEqual(mixer.bands[0], BandAdjustment())
     }
 
     func testModifiedToolsFollowLook() {
@@ -109,10 +110,10 @@ final class PhoneTests: XCTestCase {
 
     /// 手指離軌道越遠，滑桿越慢；24 點內不變，下限 0.1。
     func testSliderSensitivityFallsWithVerticalDistance() {
-        XCTAssertEqual(PhoneSlider.sensitivity(dy: 0), 1)
-        XCTAssertEqual(PhoneSlider.sensitivity(dy: -24), 1)
-        XCTAssertEqual(PhoneSlider.sensitivity(dy: -74), 0.5, accuracy: 0.001)
-        XCTAssertEqual(PhoneSlider.sensitivity(dy: 400), 0.1, accuracy: 0.001)
+        XCTAssertEqual(LooksSlider.sensitivity(dy: 0), 1)
+        XCTAssertEqual(LooksSlider.sensitivity(dy: -24), 1)
+        XCTAssertEqual(LooksSlider.sensitivity(dy: -74), 0.5, accuracy: 0.001)
+        XCTAssertEqual(LooksSlider.sensitivity(dy: 400), 0.1, accuracy: 0.001)
     }
 
     /// 診斷：模擬器上 Vision 前景遮罩是否可用。不可用時主體、背景鈕停用是預期行為（真機才有）。
@@ -128,20 +129,25 @@ final class PhoneTests: XCTestCase {
         }
     }
 
-    /// 27：單張加照片變批次，已調的旋鈕與復原紀錄之外的狀態保留。
-    func testAddingPhotosKeepsEdits() {
+    /// 27：單張加照片變批次，已調的旋鈕與復原紀錄都保留，工作階段還是同一個。
+    func testAddingPhotosKeepsEditsAndHistory() {
         let lib = LookLibrary(directory: tempDir())
         let model = AppModel(library: lib, store: SessionStore(url: tempDir().appendingPathComponent("s.json")))
         let first = EditSession(urls: [URL(fileURLWithPath: "/tmp/a0.jpg")], library: lib)
         first.setKnob(.strength, 35)
         first.endEditing()
         model.session = first
-        PhoneFlow().addPhotos([URL(fileURLWithPath: "/tmp/a1.jpg"), URL(fileURLWithPath: "/tmp/a2.jpg")], model: model)
+        let dir = tempDir()
+        let files = ["a1.jpg", "a2.jpg"].map { dir.appendingPathComponent($0) }
+        for f in files { try? Data([0]).write(to: f) }
+        model.addToSession(urls: files)
         let now = try! XCTUnwrap(model.session)
-        XCTAssertNotEqual(now.id, first.id)
+        XCTAssertTrue(now === first)
         XCTAssertEqual(now.photos.count, 3)
         XCTAssertTrue(now.isBatch)
-        XCTAssertEqual(now.photos.first?.id, first.photos.first?.id)
         XCTAssertEqual(now.knob(.strength), 35, accuracy: 0.001)
+        XCTAssertTrue(now.history.canUndo)
+        now.undo()
+        XCTAssertEqual(now.knob(.strength), 100, accuracy: 0.001)
     }
 }

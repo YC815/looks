@@ -6,7 +6,6 @@ struct PhotoStage: View {
     let session: EditSession
     @State private var split = 0.5
     @State private var mixerBase: (Double, Double)?
-    @State private var maskBase: (Double, Double)?
 
     private var preview: PreviewState { session.preview }
     private var inCorrection: Bool { session.step == .correction }
@@ -38,6 +37,7 @@ struct PhotoStage: View {
                         onHoldDrag: { holdDragged($0) },
                         canvasState: session.canvasState)
                 .aspectRatio(CGFloat(images.main.width) / CGFloat(max(images.main.height, 1)), contentMode: .fit)
+                .overlay { maskHandles }
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(alignment: .topLeading) { badges.padding(10).allowsHitTesting(false) }
         } else {
@@ -50,6 +50,21 @@ struct PhotoStage: View {
             }
             .foregroundStyle(Tokens.Palette.textTertiary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// 線性、放射遮罩：照片上畫出範圍與把手，直接拖（把手觸控範圍 44 點）。
+    @ViewBuilder private var maskHandles: some View {
+        if session.step == .look, session.tool == .masks, session.holdMode == .none,
+           let mask = session.activeLook.masks.first(where: { $0.kind == session.maskKind }),
+           mask.kind == .linear || mask.kind == .radial {
+            let kind = mask.kind
+            MaskHandles(mask: mask, canvas: session.canvasState) { new in
+                session.editLook("mask.handles") { look in
+                    guard let i = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
+                    look.masks[i] = new
+                }
+            } onEnd: { session.endEditing() }
         }
     }
 
@@ -94,17 +109,13 @@ struct PhotoStage: View {
     }
 
     private var dragsTool: Bool {
-        session.step == .look && (session.tool == .mixer || (session.tool == .masks && [.linear, .radial].contains(session.maskKind)))
+        session.step == .look && session.tool == .mixer
     }
 
     private func holdBegan(_ fingers: Int) {
         if dragsTool {
-            if session.tool == .mixer {
-                let band = session.activeLook.mixer.bandList[session.mixerBand.rawValue]
-                mixerBase = (band.hue, band.saturation)
-            } else if let m = session.activeLook.masks.first(where: { $0.kind == session.maskKind }) {
-                maskBase = (m.centerX, m.centerY)
-            }
+            let band = session.activeLook.mixer.bands[session.mixerBand.rawValue]
+            mixerBase = (band.hue, band.saturation)
             session.pulseArea(hold: .milliseconds(1200))
             return
         }
@@ -113,7 +124,6 @@ struct PhotoStage: View {
 
     private func holdEnded() {
         mixerBase = nil
-        maskBase = nil
         session.endEditing()
         if !dragsTool { session.holdMode = .none }
     }
@@ -122,20 +132,10 @@ struct PhotoStage: View {
         if let base = mixerBase {
             let i = session.mixerBand.rawValue
             session.editLook("mixer.drag") { look in
-                look.mixer.updateBand(i) { b in
+                look.mixer.setBand(i) { b in
                     b.hue = min(max(base.0 + Double(d.width) / 200, -1), 1)
                     b.saturation = min(max(base.1 - Double(d.height) / 200, -1), 1)
                 }
-            }
-            session.pulseArea(hold: .milliseconds(1200))
-        } else if let base = maskBase {
-            let fit = session.canvasState.fitRect
-            guard fit.width > 0 else { return }
-            let kind = session.maskKind
-            session.editLook("mask.drag") { look in
-                guard let i = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
-                look.masks[i].centerX = min(max(base.0 + Double(d.width / fit.width), 0), 1)
-                look.masks[i].centerY = min(max(base.1 - Double(d.height / fit.height), 0), 1)
             }
             session.pulseArea(hold: .milliseconds(1200))
         }

@@ -43,25 +43,6 @@ final class PhoneFlow {
         return url
     }
 
-    /// 在目前的工作階段加照片：快照加上新照片後重建，分組重新算，其餘編輯保留。
-    func addPhotos(_ urls: [URL], model: AppModel) {
-        guard let old = model.session, !urls.isEmpty else { return }
-        var snap = old.snapshot()
-        snap.photos += urls.map { .init(id: UUID(), path: $0.path) }
-        snap.state.groups = []
-        snap.representativeIDs = []
-        old.saveTask?.cancel()
-        let s = EditSession.restore(snap, library: model.library, store: model.store)
-        s.tool = old.tool
-        s.mixerBand = old.mixerBand
-        s.wheelZone = old.wheelZone
-        s.maskKind = old.maskKind
-        model.session = s
-        s.scheduleRender()
-        s.startAnalysis()
-        s.scheduleSave()
-    }
-
     /// 存完離開工作階段回首頁，不留「未完成」。
     func finishSession(model: AppModel) {
         model.session?.saveTask?.cancel()

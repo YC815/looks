@@ -53,7 +53,13 @@ extension Curves {
     }
 }
 
+/// 曲線編輯器。
+/// `stacked`（Mac）：通道在上、方框、起手形狀在下。
+/// `wide`（手機）：寬框，起手形狀在左、通道在右，抽屜高度只要 150；拖點時手指會蓋住點，
+/// 所以點上拉出十字線，並在手指上方（靠上緣時改在下方）顯示「輸入→輸出」。
 struct CurveEditor: View {
+    enum Layout { case stacked, wide }
+
     @Binding var curves: Curves
     /// 各通道 256 個值（0...1 或任意非負，內部正規化）。
     var histograms: [CurveChannel: [Double]] = [:]
@@ -63,27 +69,50 @@ struct CurveEditor: View {
     @State private var draggingIndex: Int?
     @State private var pendingDelete = false
     @State private var grabOffset = CGSize.zero
+    @State private var finger: CGPoint?
+    private let layout: Layout
 
     init(curves: Binding<Curves>, histograms: [CurveChannel: [Double]] = [:], probeX: Double? = nil,
-         initialChannel: CurveChannel = .luma) {
+         initialChannel: CurveChannel = .luma, layout: Layout = Platform.isPhone ? .wide : .stacked) {
         self._curves = curves
         self.histograms = histograms
         self.probeX = probeX
         self._channel = State(initialValue: initialChannel)
+        self.layout = layout
     }
 
     private let removeMargin: CGFloat = 28
+    private var wide: Bool { layout == .wide }
 
     var body: some View {
-        VStack(spacing: Tokens.Space.m) {
-            channelPicker
-            box
-                .aspectRatio(1, contentMode: .fit)
-            presetRow
+        Group {
+            if wide {
+                HStack(spacing: 8) { presetRow; box; channelPicker }.frame(height: 150)
+            } else {
+                VStack(spacing: Tokens.Space.m) {
+                    channelPicker
+                    box.aspectRatio(1, contentMode: .fit)
+                    presetRow
+                }
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("curve.editor")
+        .onAppear { if wide, ProcessInfo.processInfo.arguments.contains("-loupeDemo") { demoLoupe() } }
     }
+
+    /// 除錯用（`-loupeDemo`）：假裝正在拖一個點，截圖檢查放大圈。
+    private func demoLoupe() {
+        commit([.init(x: 0, y: 0), .init(x: 0.4, y: 0.55), .init(x: 1, y: 1)])
+        draggingIndex = 1
+        finger = CGPoint(x: 110, y: 60)
+    }
+
+    /// 通道鈕與起手形狀鈕共用的排列：Mac 橫排，手機直排。
+    private var rowLayout: AnyLayout {
+        wide ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: Tokens.Space.s))
+    }
+    private var cell: CGSize { wide ? CGSize(width: 38, height: 36) : CGSize(width: Tokens.Size.touch, height: Tokens.Size.touch) }
 
     private var points: [CurvePoint] { CurveMath.expanded(curves[channel]) }
 
@@ -92,18 +121,19 @@ struct CurveEditor: View {
     // MARK: 通道
 
     private var channelPicker: some View {
-        HStack(spacing: Tokens.Space.s) {
+        rowLayout {
             ForEach(CurveChannel.allCases) { c in
                 Button { withAnimation(Tokens.Motion.fade) { channel = c } } label: {
                     Circle().fill(c.color)
                         .frame(width: 16, height: 16)
                         .overlay(Circle().stroke(.white, lineWidth: channel == c ? 2 : 0).padding(-4))
-                        .overlay(alignment: .bottom) {
+                        .overlay(alignment: wide ? .trailing : .bottom) {
                             if !curves[c].isEmpty {
-                                Circle().fill(Tokens.Palette.textSecondary).frame(width: 4, height: 4).offset(y: 12)
+                                Circle().fill(Tokens.Palette.textSecondary).frame(width: 4, height: 4)
+                                    .offset(x: wide ? 11 : 0, y: wide ? 0 : 12)
                             }
                         }
-                        .frame(width: Tokens.Size.touch, height: Tokens.Size.touch)
+                        .frame(width: cell.width, height: cell.height)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -113,7 +143,7 @@ struct CurveEditor: View {
                 .accessibilityIdentifier("curve.channel.\(c.rawValue)")
             }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: wide ? nil : .infinity)
     }
 
     // MARK: 框
@@ -128,6 +158,9 @@ struct CurveEditor: View {
                             probeX: probeX, dimmedDelete: pendingDelete)
                 ForEach(Array(points.enumerated()), id: \.offset) { i, p in
                     pointHandle(i, p, size: size)
+                }
+                if wide, let i = draggingIndex, points.indices.contains(i), let f = finger {
+                    loupe(points[i], finger: f, size: size)
                 }
             }
             .coordinateSpace(name: "curveBox")
@@ -211,6 +244,7 @@ struct CurveEditor: View {
     private func editGesture(size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { g in
+                finger = g.location
                 if draggingIndex == nil { beginDrag(at: g.startLocation, size: size) }
                 if let i = draggingIndex {
                     drag(index: i, to: CGPoint(x: g.location.x + grabOffset.width, y: g.location.y + grabOffset.height), size: size)
@@ -219,6 +253,7 @@ struct CurveEditor: View {
             .onEnded { _ in
                 if let i = draggingIndex { endDrag(index: i) }
                 grabOffset = .zero
+                finger = nil
             }
     }
 
@@ -236,16 +271,40 @@ struct CurveEditor: View {
         Haptics.snap()
     }
 
+    /// 拖點時的放大圈：十字線、點上的圓圈、手指上方的「輸入→輸出」。
+    private func loupe(_ p: CurvePoint, finger: CGPoint, size: CGSize) -> some View {
+        let at = position(p, in: size)
+        let above = finger.y > 64
+        let w: CGFloat = 78, h: CGFloat = 30
+        let cx = min(max(at.x, w / 2 + 2), size.width - w / 2 - 2)
+        let cy = above ? finger.y - 52 : finger.y + 52
+        return ZStack {
+            Path { path in
+                path.move(to: CGPoint(x: at.x, y: 0)); path.addLine(to: CGPoint(x: at.x, y: size.height))
+                path.move(to: CGPoint(x: 0, y: at.y)); path.addLine(to: CGPoint(x: size.width, y: at.y))
+            }
+            .stroke(Color.white.opacity(0.5), style: .init(lineWidth: 1, dash: [3, 3]))
+            Circle().stroke(Color.white, lineWidth: 2).frame(width: 22, height: 22).position(at)
+            Text("\(Int((p.x * 100).rounded()))→\(Int((p.y * 100).rounded()))")
+                .font(Tokens.Font.value)
+                .foregroundStyle(pendingDelete ? Tokens.Palette.clipHighlight : Tokens.Palette.textPrimary)
+                .frame(width: w, height: h)
+                .glassEffect(.regular, in: Capsule())
+                .position(x: cx, y: cy)
+        }
+        .allowsHitTesting(false)
+    }
+
     // MARK: 起手形狀
 
     private var presetRow: some View {
-        HStack(spacing: Tokens.Space.s) {
+        rowLayout {
             ForEach(Array(CurveMath.Preset.allCases.enumerated()), id: \.offset) { _, preset in
-                Button { withAnimation(Tokens.Motion.spring) { commit(preset.points) } } label: {
+                Button { withAnimation(Tokens.Motion.spring) { commit(preset.points) }; if wide { Haptics.snap() } } label: {
                     PresetGlyph(points: preset.points)
-                        .frame(width: 28, height: 28)
-                        .frame(width: Tokens.Size.touch, height: Tokens.Size.touch)
-                        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: Tokens.Radius.s))
+                        .frame(width: wide ? 22 : 28, height: wide ? 22 : 28)
+                        .frame(width: cell.width, height: cell.height)
+                        .modifier(PresetBackground(flat: wide))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(presetName(preset))
@@ -260,6 +319,19 @@ struct CurveEditor: View {
         case .sCurve: "S 型"
         case .invertedS: "反 S"
         case .liftBlacks: "黑色抬高"
+        }
+    }
+}
+
+/// 手機的抽屜本身已是玻璃，鈕用平底；Mac 的鈕用互動玻璃。
+private struct PresetBackground: ViewModifier {
+    let flat: Bool
+
+    func body(content: Content) -> some View {
+        if flat {
+            content.background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08)))
+        } else {
+            content.glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: Tokens.Radius.s))
         }
     }
 }

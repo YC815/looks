@@ -110,7 +110,7 @@ final class FlowUITests: XCTestCase {
         XCTAssertTrue(el("home.pick").waitForExistence(timeout: 10))
     }
 
-    /// 批次：校正總覽 → Look → 縮圖牆 → 只改這張 → 清除。
+    /// 批次：校正總覽 → Look → 縮圖牆 → 這張 → 清除。
     func testBatchFlow() throws {
         launch(try fixture(["IMG_0221.HEIC", "IMG_0579.HEIC", "IMG_0594.HEIC", "IMG_0739.HEIC"]))
         let next = wait("correction.next")
@@ -129,10 +129,10 @@ final class FlowUITests: XCTestCase {
         shot("B3 縮圖牆")
         el("top.wall").tap()
 
-        el("scope.onlyThis").tap()
+        el("scope.this").tap()
         let strength = wait("slider.強度")
         drag(strength, from: 0.7, to: 0.3)
-        XCTAssertTrue(el("scope.clear").waitForExistence(timeout: 5), "只改這張沒有留下差異")
+        XCTAssertTrue(el("scope.clear").waitForExistence(timeout: 5), "「這張」範圍的調整沒有留下差異")
         shot("B4 只改這張")
         el("scope.clear").tap()
         XCTAssertFalse(el("scope.clear").waitForExistence(timeout: 2))

@@ -88,7 +88,7 @@ struct AddPhotosButton: View {
             Task {
                 let urls = await PhotoImporter.load(items)
                 picked = []
-                flow.addPhotos(urls, model: model)
+                model.addToSession(urls: urls)
             }
         }
     }

@@ -47,6 +47,12 @@ final class ExportJob {
     private(set) var statuses: [UUID: Status]
     private(set) var isRunning = false
     private(set) var wasCancelled = false
+    /// `authorize` 回傳 false（手機：沒有相簿權限）。
+    private(set) var permissionDenied = false
+    /// 開始前的檢查。回傳 false 就不寫任何檔。
+    @ObservationIgnored var authorize: (@Sendable () async -> Bool)?
+    /// 寫出一張之後的收尾（手機：存進相簿）。拋錯就算這張失敗。
+    @ObservationIgnored var deliver: (@Sendable (Item) async throws -> Void)?
     @ObservationIgnored private var cancel = CancelFlag()
     @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -77,19 +83,32 @@ final class ExportJob {
         guard !isRunning, !list.isEmpty else { return }
         isRunning = true
         wasCancelled = false
+        permissionDenied = false
         cancel = CancelFlag()
         let flag = cancel
+        let authorize = authorize, deliver = deliver
         for item in list { statuses[item.id] = .pending }
         task = Task.detached(priority: .userInitiated) { [weak self] in
+            if let authorize, !(await authorize()) {
+                await self?.deny()
+                return
+            }
             for item in list {
                 if flag.isSet { break }
                 await self?.set(item.id, .running)
-                let result = Self.export(item)
+                var result = Self.export(item)
+                if result == .done, let deliver {
+                    do { try await deliver(item) } catch { result = .failed("\(error)") }
+                }
                 await self?.set(item.id, result)
             }
             await self?.finish()
         }
     }
+
+    func dismissPermissionAlert() { permissionDenied = false }
+
+    private func deny() { permissionDenied = true; isRunning = false }
 
     private func set(_ id: UUID, _ s: Status) { statuses[id] = s }
     private func finish() { isRunning = false }
@@ -131,8 +150,9 @@ extension EditSession {
     /// 有存過，但畫面上的內容之後又改過。
     var exportIsStale: Bool { export != nil && currentExport == nil }
 
-    func beginExport(directory: URL? = nil) {
+    func beginExport(directory: URL? = nil, configure: (ExportJob) -> Void = { _ in }) {
         let job = makeExportJob(directory: directory)
+        configure(job)
         export = job
         job.start()
     }

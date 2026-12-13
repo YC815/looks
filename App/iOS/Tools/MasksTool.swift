@@ -120,7 +120,7 @@ struct MasksTool: View {
         let kind = session.maskKind
         let neutral = MaskAdjustment(kind: kind)[keyPath: field]
         return Param(id: name, icon: icon, name: name, modified: abs(m[keyPath: field] - neutral) > 1e-9) {
-            AnyView(PhoneSlider(
+            AnyView(LooksSlider(
                 value: Binding(
                     get: { (session.activeLook.masks.first(where: { $0.kind == kind })?[keyPath: field] ?? 0) * scale },
                     set: { v in
@@ -139,7 +139,7 @@ struct MasksTool: View {
     private func sizeParam(_ m: MaskAdjustment) -> Param {
         let kind = session.maskKind
         return Param(id: "大小", icon: "circle.dashed.inset.filled", name: "大小", modified: abs(m.radiusX - 0.35) > 1e-9) {
-            AnyView(PhoneSlider(
+            AnyView(LooksSlider(
                 value: Binding(
                     get: { (session.activeLook.masks.first { $0.kind == kind }?.radiusX ?? 0.35) * 100 },
                     set: { v in

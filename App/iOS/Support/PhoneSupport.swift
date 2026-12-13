@@ -7,25 +7,6 @@ extension UTType {
     static let cubeLUT = UTType(filenameExtension: "cube") ?? .plainText
 }
 
-extension ColorMixer {
-    var bandList: [BandAdjustment] { [red, orange, yellow, green, aqua, blue, purple, magenta] }
-
-    mutating func updateBand(_ i: Int, _ body: (inout BandAdjustment) -> Void) {
-        var b = bandList[i]
-        body(&b)
-        switch i {
-        case 0: red = b
-        case 1: orange = b
-        case 2: yellow = b
-        case 3: green = b
-        case 4: aqua = b
-        case 5: blue = b
-        case 6: purple = b
-        default: magenta = b
-        }
-    }
-}
-
 extension EditSession {
     /// 這個 Look（或這張的差異 Look）動過的工具，工具列圖示下會有小點。
     var phoneModifiedTools: Set<EditTool> {
@@ -105,7 +86,7 @@ struct PanelSlider: View {
 
     var body: some View {
         let binding = session.bindLook(path, scale: scale, key: "look.\(title ?? name)")
-        PhoneSlider(
+        LooksSlider(
             value: Binding(get: { binding.wrappedValue }, set: { new in
                 let old = binding.wrappedValue
                 binding.wrappedValue = new

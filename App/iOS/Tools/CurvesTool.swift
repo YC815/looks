@@ -6,7 +6,8 @@ struct CurvesTool: View {
     let session: EditSession
 
     var body: some View {
-        PhoneCurveEditor(curves: session.bindLook(\.curves, key: "curves"),
-                         histograms: session.preview.histogram, probeX: session.probeX)
+        CurveEditor(curves: session.bindLook(\.curves, key: "curves"),
+                    histograms: session.preview.histogram, probeX: session.probeX, layout: .wide)
+            .accessibilityIdentifier("panel.curves")
     }
 }

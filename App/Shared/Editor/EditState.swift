@@ -64,8 +64,7 @@ extension EditState {
 
     /// 整批旋鈕 × 該組強度。單張差異另由 `PhotoDelta` 在管線內相加。
     func application(for id: UUID) -> LookApplication {
-        // 黑白類 Look：分組強度不往下拉，否則彩色會被混回來變半彩色。
-        let s = look(for: id).isMonochrome ? 1 : groupScale(of: id)
+        let s = groupScale(of: id)
         return LookApplication(strength: application.strength * s,
                                warmth: application.warmth * s,
                                brightness: application.brightness * s)
@@ -80,24 +79,21 @@ extension EditState {
                                brightness: min(max(base.brightness + d.brightness, -1), 1))
     }
 
+    /// Look 庫裡已經沒有的來源（舊版內建、已刪除的 Look）改成「沒有來源」；Look 內容本身留著。
+    func droppingUnknownSources(_ exists: (UUID) -> Bool) -> EditState {
+        var out = self
+        if let id = lookSourceID, !exists(id) { out.lookSourceID = nil }
+        for (photo, o) in overrides {
+            if let id = o.wholeSourceID, !exists(id) { out.overrides[photo]?.wholeSourceID = nil }
+        }
+        return out
+    }
+
     /// 這張跟整批有沒有任何差異（旋鈕或 Look）。
     func hasDelta(_ id: UUID) -> Bool { !(deltas[id]?.isEmpty ?? true) || !(overrides[id]?.isEmpty ?? true) }
 }
 
 extension Look {
-    /// 黑白 Look：飽和度被拉到底，或底層查色表把所有顏色都轉成灰階。
-    var isMonochrome: Bool {
-        if basic.saturation <= -0.99 { return true }
-        guard let lut = baseLUT, lut.data.count >= 3 else { return false }
-        let rows = lut.data.count / 3
-        let step = max(1, rows / 512)
-        for i in stride(from: 0, to: rows, by: step) {
-            let r = lut.data[i * 3], g = lut.data[i * 3 + 1], b = lut.data[i * 3 + 2]
-            if max(r, g, b) - min(r, g, b) > 0.02 { return false }
-        }
-        return true
-    }
-
     /// 全部參數中性、沒有底層查色表、沒有遮罩。
     var isIdentity: Bool {
         basic == BasicAdjustments() && curves == Curves() && mixer == ColorMixer()

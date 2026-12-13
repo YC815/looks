@@ -15,7 +15,7 @@ struct LookScreen: View {
 }
 
 /// 底部：抽屜（Look 列加旋鈕，或目前工具的面板）加工具列。
-/// 批次多一列：代表照與「只改這張」。
+/// 批次多一列：代表照、清除差異、「全部｜這張」兩段切換。
 struct LookControls: View {
     let session: EditSession
     @State private var group: Int?
@@ -83,7 +83,7 @@ struct LookControls: View {
         }
     }
 
-    private var lookName: String { session.library.item(session.state.lookSourceID)?.name ?? "無" }
+    private var lookName: String { session.library.item(session.activeSourceID)?.name ?? "無" }
 
     private var modifiedMark: some View {
         Image(systemName: "pencil.circle.fill").symbolRenderingMode(.palette)
@@ -93,25 +93,39 @@ struct LookControls: View {
 
     // MARK: 對象
 
-    /// 代表照（點了換主照片）加「只改這張」與清除差異。
+    /// 代表照（點了換主照片）、清除差異、「全部｜這張」。切換固定顯示，換張不會改變它。
     private var scopeRow: some View {
         HStack(spacing: 8) {
             PhoneRepStrip(session: session)
-            if let id = session.currentID, session.isEdited(id) {
-                scopeButton("xmark.circle", "清掉差異", id: "scope.clear", on: false) { session.clearDelta([id]) }
+            if session.hasEditedTarget {
+                scopeButton("arrow.uturn.backward.circle", "清掉差異", id: "scope.clear", on: false) {
+                    session.clearDelta(session.editTargets)
+                }
             }
-            Button { session.onlyThisPhoto.toggle(); Haptics.snap() } label: {
-                Label("只改這張", systemImage: "person.crop.square").font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(session.onlyThisPhoto ? Color.black : Tokens.Palette.textSecondary)
-                    .padding(.horizontal, 12).frame(height: 40)
-                    .background(Capsule().fill(session.onlyThisPhoto ? Tokens.Palette.fill : Color.white.opacity(0.1)))
-                    .contentShape(Capsule())
+            HStack(spacing: 0) {
+                segment(.all, symbol: "square.grid.2x2", label: "全部", id: "scope.all")
+                segment(.this, symbol: "photo", label: "這張", id: "scope.this")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("只改這張")
-            .accessibilityAddTraits(session.onlyThisPhoto ? .isSelected : [])
-            .accessibilityIdentifier("scope.onlyThis")
+            .padding(2)
+            .background(Capsule().fill(Color.white.opacity(0.1)))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("改動範圍")
         }
+    }
+
+    private func segment(_ mode: EditScopeMode, symbol: String, label: String, id: String) -> some View {
+        let on = session.scope == mode
+        return Button { session.scope = mode; Haptics.snap() } label: {
+            Image(systemName: symbol).font(.system(size: 16, weight: .medium))
+                .foregroundStyle(on ? Color.black : Tokens.Palette.textSecondary)
+                .frame(width: 44, height: 40)
+                .background { if on { Capsule().fill(Tokens.Palette.fill) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(id)
     }
 
     private func scopeButton(_ symbol: String, _ label: String, id: String, on: Bool, action: @escaping () -> Void) -> some View {
@@ -153,20 +167,20 @@ struct LookControls: View {
     @ViewBuilder private var knobs: some View {
         let end: (Bool) -> Void = { if !$0 { session.endEditing() } }
         if let g = group, session.state.groups.indices.contains(g) {
-            PhoneSlider(value: session.groupStrengthBinding(g), range: 0...100, title: "組強度",
+            LooksSlider(value: session.groupStrengthBinding(g), range: 0...100, title: "組強度",
                         format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: end)
         } else {
             ParamPanel(key: "knobs", params: [
                 Param(id: "強度", icon: "dial.low", name: "強度", modified: session.knob(.strength) < 99.5) {
-                    AnyView(PhoneSlider(value: session.knobBinding(.strength), range: 0...100, title: "強度",
+                    AnyView(LooksSlider(value: session.knobBinding(.strength), range: 0...100, title: "強度",
                                         format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: end))
                 },
                 Param(id: "冷暖", icon: "thermometer.medium", name: "冷暖", modified: abs(session.knob(.warmth)) > 0.5) {
-                    AnyView(PhoneSlider(value: session.knobBinding(.warmth), title: "冷暖",
+                    AnyView(LooksSlider(value: session.knobBinding(.warmth), title: "冷暖",
                                         gradient: Tokens.Palette.temperature, onEditingChanged: end))
                 },
                 Param(id: "明暗", icon: "circle.lefthalf.filled", name: "明暗", modified: abs(session.knob(.brightness)) > 0.5) {
-                    AnyView(PhoneSlider(value: session.knobBinding(.brightness), title: "明暗", onEditingChanged: end))
+                    AnyView(LooksSlider(value: session.knobBinding(.brightness), title: "明暗", onEditingChanged: end))
                 },
             ])
             .disabled(!session.knobsEnabled)
@@ -184,7 +198,7 @@ struct LookStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text(session.library.item(session.state.lookSourceID)?.name ?? "無")
+                Text(session.library.item(session.activeSourceID)?.name ?? "無")
                     .font(.system(size: 15, weight: .semibold)).accessibilityIdentifier("look.current")
                 if session.lookModified {
                     Image(systemName: "pencil.circle.fill").symbolRenderingMode(.palette)
@@ -198,31 +212,30 @@ struct LookStrip: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         LookThumbnail(image: session.preview.lookThumbs[PreviewState.noLookKey], name: "無",
-                                      selected: session.state.lookSourceID == nil && !session.lookModified, size: 60)
-                            .onTapGesture { session.applyLook(nil); Haptics.commit(); onPick() }
+                                      selected: session.activeSourceID == nil && !session.lookModified, size: 60,
+                                      action: { session.applyLook(nil); Haptics.commit(); onPick() })
                             .id(UUID.zero)
                         ForEach(session.library.all) { item in tile(item).id(item.id) }
                     }
                     .padding(.vertical, 2).padding(.horizontal, 2)
                 }
-                .onAppear { proxy.scrollTo(session.state.lookSourceID ?? UUID.zero, anchor: .center) }
+                .onAppear { proxy.scrollTo(session.activeSourceID ?? UUID.zero, anchor: .center) }
             }
         }
     }
 
     private func tile(_ item: LookItem) -> some View {
-        let selected = session.state.lookSourceID == item.id
+        let selected = session.activeSourceID == item.id
         let image = selected ? (session.preview.thumbs[session.currentID ?? UUID()] ?? session.preview.lookThumbs[item.id])
             : (session.preview.lookThumbs[item.id] ?? session.library.thumbnail(item.id))
         return LookThumbnail(image: image, name: item.name, selected: selected,
-                             modified: selected && session.lookModified, size: 60)
-            .onTapGesture {
-                if selected { model.sheet = .lookDetail(item.id) } else {
-                    session.applyLook(item)
-                    Haptics.commit()
-                    onPick()
-                }
+                             modified: selected && session.lookModified, size: 60) {
+            if selected { model.sheet = .lookDetail(item.id) } else {
+                session.applyLook(item)
+                Haptics.commit()
+                onPick()
             }
+        }
     }
 }
 

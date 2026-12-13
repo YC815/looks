@@ -6,32 +6,43 @@ struct ExportScreen: View {
     let session: EditSession
     @Environment(AppModel.self) private var model
     @Environment(PhoneFlow.self) private var flow
-    @State private var runner: PhoneExport?
     @State private var peek: UUID?
 
     private var count: Int { session.readyPhotos.count }
+    /// 只認跟現在畫面一致的那一份；改過就當作還沒存。執行中的照常顯示進度。
+    private var job: ExportJob? { session.export?.isRunning == true ? session.export : session.currentExport }
 
     var body: some View {
         VStack(spacing: 10) {
             if session.isBatch { grid } else { single }
             controls.padding(.horizontal, 12).padding(.bottom, 6)
         }
-        .task(id: count) { await begin() }
+        .task(id: "\(count)-\(session.revision)-\(session.isAnalyzing)") { autoStartSingle() }
         .task { session.scheduleRender() }
-        .onChange(of: runner?.isFinished ?? false) { _, done in
+        .onChange(of: job?.isFinished ?? false) { _, done in
             if done { model.finishedExport(); Haptics.commit() }
         }
-        .alert("沒有照片權限", isPresented: Binding(get: { runner?.permissionDenied ?? false }, set: { if !$0 { runner?.dismissPermissionAlert() } })) {
+        .alert("沒有照片權限", isPresented: Binding(get: { job?.permissionDenied ?? false }, set: { if !$0 { job?.dismissPermissionAlert() } })) {
             Button("開啟設定") { PhotoLibrarySaver.openSettings() }
             Button("取消", role: .cancel) {}
         }
     }
 
-    private func begin() async {
-        guard runner == nil, count > 0, !session.isAnalyzing else { return }
-        let r = PhoneExport(session: session)
-        runner = r
-        if !session.isBatch { r.start() }
+    /// 單張進存檔頁就直接存；改過再回來也一樣（舊的那份已不是現在的內容）。
+    private func autoStartSingle() {
+        guard !session.isBatch, count > 0, !session.isAnalyzing, job == nil else { return }
+        begin()
+    }
+
+    /// 建立一份跟現在內容一致的存檔工作並開始寫。
+    private func begin() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LooksExport", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        session.beginExport(directory: dir) { job in
+            job.authorize = { await PhotoLibrarySaver.authorize() }
+            job.deliver = { try await PhotoLibrarySaver.save($0.output) }
+        }
     }
 
     // MARK: 單張
@@ -45,7 +56,7 @@ struct ExportScreen: View {
             } else {
                 ProgressView()
             }
-            if let id = session.currentID { statusMark(runner?.statuses[id], size: 56) }
+            if let id = session.currentID { statusMark(job?.statuses[id], size: 56) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("export.overview")
@@ -65,7 +76,7 @@ struct ExportScreen: View {
     }
 
     private func cell(_ e: PhotoEntry) -> some View {
-        let status = runner?.statuses[e.id]
+        let status = job?.statuses[e.id]
         return PhotoCell(image: peek == e.id ? original(e) : session.preview.thumbs[e.id], radius: 8)
             .overlay { statusMark(status, size: 26) }
             .overlay(RoundedRectangle(cornerRadius: 8)
@@ -80,9 +91,9 @@ struct ExportScreen: View {
         e.small.flatMap { RenderEngine.shared.cgImage($0) }
     }
 
-    private func isFailed(_ s: PhoneExport.Status?) -> Bool { if case .failed = s { true } else { false } }
+    private func isFailed(_ s: ExportJob.Status?) -> Bool { if case .failed = s { true } else { false } }
 
-    private func label(_ s: PhoneExport.Status?) -> String {
+    private func label(_ s: ExportJob.Status?) -> String {
         switch s {
         case .done: "已存"
         case .running: "存檔中"
@@ -91,7 +102,7 @@ struct ExportScreen: View {
         }
     }
 
-    @ViewBuilder private func statusMark(_ s: PhoneExport.Status?, size: CGFloat) -> some View {
+    @ViewBuilder private func statusMark(_ s: ExportJob.Status?, size: CGFloat) -> some View {
         switch s {
         case .running:
             ProgressView().padding(size / 3).glassEffect(.regular, in: Circle())
@@ -108,23 +119,25 @@ struct ExportScreen: View {
     // MARK: 底部
 
     @ViewBuilder private var controls: some View {
-        if let r = runner {
-            if r.isRunning {
-                running(r)
-            } else if r.isFinished {
-                finished(r)
-            } else if !r.failedIDs.isEmpty {
-                PrimaryButton(title: "重試 \(r.failedIDs.count) 張", symbol: "arrow.clockwise") { r.retryFailed() }
+        if let job {
+            if job.isRunning {
+                running(job)
+            } else if job.isFinished {
+                finished(job)
+            } else if !job.failedIDs.isEmpty {
+                PrimaryButton(title: "重試 \(job.failedIDs.count) 張", symbol: "arrow.clockwise") { job.retryFailed() }
                     .accessibilityIdentifier("export.retry")
             } else {
-                idle(r)
+                idle(remaining: job.items.count - job.doneCount, empty: job.items.isEmpty) { job.start() }
             }
-        } else {
+        } else if session.isAnalyzing {
             ProgressView().frame(height: 52)
+        } else {
+            idle(remaining: count, empty: count == 0, start: begin)
         }
     }
 
-    private func idle(_ r: PhoneExport) -> some View {
+    private func idle(remaining: Int, empty: Bool, start: @escaping () -> Void) -> some View {
         VStack(spacing: 8) {
             if session.lookModified {
                 Button { model.sheet = .saveLook } label: {
@@ -134,19 +147,19 @@ struct ExportScreen: View {
                 .buttonStyle(.plain).glassEffect(.regular.interactive(), in: Capsule())
                 .accessibilityIdentifier("export.saveLook")
             }
-            PrimaryButton(title: "存 \(r.items.count - r.doneCount) 張", symbol: nil) { r.start() }
-                .disabled(r.items.isEmpty)
+            PrimaryButton(title: "存 \(remaining) 張", symbol: nil, action: start)
+                .disabled(empty)
                 .accessibilityIdentifier("export.start")
         }
     }
 
-    private func running(_ r: PhoneExport) -> some View {
+    private func running(_ job: ExportJob) -> some View {
         HStack(spacing: 12) {
-            ProgressView(value: r.progress).tint(.white)
-                .accessibilityLabel("存檔進度").accessibilityValue("\(r.doneCount)/\(r.items.count)")
+            ProgressView(value: job.progress).tint(.white)
+                .accessibilityLabel("存檔進度").accessibilityValue("\(job.doneCount)/\(job.items.count)")
                 .accessibilityIdentifier("export.progress")
-            Text("\(r.doneCount)/\(r.items.count)").font(Tokens.Font.value)
-            Button("取消") { r.stop() }
+            Text("\(job.doneCount)/\(job.items.count)").font(Tokens.Font.value)
+            Button("取消") { job.stop() }
                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(Tokens.Palette.textPrimary)
                 .padding(.horizontal, 16).frame(height: 44)
                 .glassEffect(.regular.interactive(), in: Capsule())
@@ -155,9 +168,9 @@ struct ExportScreen: View {
         .frame(height: 52)
     }
 
-    private func finished(_ r: PhoneExport) -> some View {
+    private func finished(_ job: ExportJob) -> some View {
         HStack(spacing: 10) {
-            ShareLink(items: r.outputs) {
+            ShareLink(items: job.items.map(\.output)) {
                 Image(systemName: "square.and.arrow.up").font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(Tokens.Palette.textPrimary).frame(width: 52, height: 52).contentShape(Circle())
             }

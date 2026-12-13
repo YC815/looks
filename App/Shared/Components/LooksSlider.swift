@@ -12,6 +12,8 @@ enum SliderLabel: Equatable {
 
 /// 雙向（中點 0）或單向滑桿。
 /// 軌道上：從原點長出的填色、建議值刻度、安全範圍亮段；拖動時拇指上方顯示數值。
+/// 手機預設另有兩件事：精細微調（手指往上或下離開軌道，靈敏度逐步降到 1/10，氣泡顯示倍率）、
+/// 右側固定顯示目前數值。Mac 預設都關。
 struct LooksSlider: View {
     @Binding var value: Double
     var range: ClosedRange<Double> = -100...100
@@ -29,10 +31,19 @@ struct LooksSlider: View {
     var step: Double = 1
     /// 雙擊重設的目標；預設 0（範圍不含 0 時為下限）。
     var resetTo: Double?
+
+    /// 手指離開軌道降低靈敏度。
+    var fineTuning = Platform.isPhone
+    /// 右側固定顯示數值（一次只有一根滑桿時用，不佔位置）。
+    var showsValue = Platform.isPhone
+    /// 右側數值欄寬度。
+    var valueWidth: CGFloat = 50
     var onEditingChanged: (Bool) -> Void = { _ in }
 
     @State private var dragging = false
-    @State private var startValue: Double = 0
+    @State private var raw: Double = 0
+    @State private var lastX: CGFloat = 0
+    @State private var factor: Double = 1
     @State private var snapped = false
     @FocusState private var focused: Bool
 
@@ -47,6 +58,11 @@ struct LooksSlider: View {
         HStack(spacing: Tokens.Space.m) {
             labelView
             track
+            if showsValue {
+                Text(format(value)).font(Tokens.Font.value).foregroundStyle(Tokens.Palette.textSecondary)
+                    .frame(width: valueWidth, alignment: .trailing)
+                    .accessibilityHidden(true)
+            }
         }
         .frame(height: Tokens.Size.touch)
         .contentShape(Rectangle())
@@ -160,15 +176,26 @@ struct LooksSlider: View {
 
     @ViewBuilder private func bubble(x: CGFloat) -> some View {
         if dragging {
-            Text(format(value))
-                .font(Tokens.Font.value)
+            HStack(spacing: 4) {
+                Text(format(value)).font(Tokens.Font.value)
+                if factor < 0.95 {
+                    Text("×\(factor < 0.15 ? "0.1" : String(format: "%.1f", factor))")
+                        .font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.warning)
+                }
+            }
                 .foregroundStyle(Tokens.Palette.textPrimary)
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .glassEffect(.regular, in: Capsule())
                 .fixedSize()
-                .position(x: x, y: -6)
+                .position(x: x, y: fineTuning ? -14 : -6)
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
         }
+    }
+
+    /// 垂直離開軌道 24 點內全速，之後每 100 點降 90%。
+    static func sensitivity(dy: CGFloat) -> Double {
+        let over = max(abs(dy) - 24, 0)
+        return min(max(1 - Double(over) / 100, 0.1), 1)
     }
 
     private func drag(usable: CGFloat) -> some Gesture {
@@ -176,27 +203,34 @@ struct LooksSlider: View {
             .onChanged { g in
                 if !dragging {
                     dragging = true
-                    startValue = value
+                    raw = value
+                    lastX = g.startLocation.x
                     onEditingChanged(true)
                 }
-                set(startValue + Double(g.translation.width / usable) * span, snapToSuggested: true)
+                factor = fineTuning ? Self.sensitivity(dy: g.location.y - g.startLocation.y) : 1
+                raw += Double(g.location.x - lastX) / Double(usable) * span * factor
+                lastX = g.location.x
+                set(raw, snapToSuggested: true)
             }
             .onEnded { _ in
                 dragging = false
                 snapped = false
+                factor = 1
                 onEditingChanged(false)
             }
     }
 
     private func set(_ new: Double, snapToSuggested: Bool = false) {
         var v = min(max(new, range.lowerBound), range.upperBound)
-        if snapToSuggested, let s = suggested, abs(v - s) < snapDistance {
+        if snapToSuggested, factor > 0.5, let s = suggested, abs(v - s) < snapDistance {
             v = s
             if !snapped { snapped = true; Haptics.snap() }
         } else {
             snapped = false
         }
-        if step >= 1 { v = (v / step).rounded() * step }
+        // 精細微調時多留一位小數。
+        let fine = snapToSuggested && factor < 0.5
+        if fine { v = (v * 10 / step).rounded() * step / 10 } else if step >= 1 { v = (v / step).rounded() * step }
         value = v
     }
 
@@ -215,3 +249,11 @@ struct LooksSlider: View {
 /// 有滑桿拿著鍵盤焦點時為 true。Mac 的全域方向鍵（換張）據此讓路。
 @MainActor
 enum SliderFocus { static var active = false }
+
+enum Platform {
+    #if os(iOS)
+    static let isPhone = true
+    #else
+    static let isPhone = false
+    #endif
+}

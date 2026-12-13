@@ -70,7 +70,7 @@ extension EditSession {
         let s = EditSession(urls: [], library: library, entries: entries)
         s.store = store
         s.restored = true
-        s.replaceState { $0 = snap.state }
+        s.replaceState { $0 = snap.state.droppingUnknownSources { library.item($0) != nil } }
         s.step = snap.step
         s.currentID = snap.currentID ?? entries.first?.id
         s.selection = s.currentID.map { [$0] } ?? []
