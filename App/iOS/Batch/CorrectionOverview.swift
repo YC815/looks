@@ -10,7 +10,9 @@ struct CorrectionOverview: View {
     private var fine: [PhotoEntry] { session.photos.filter { $0.status == .ready && !$0.needsReview } }
     private var failed: [PhotoEntry] { session.photos.filter { $0.status == .failed } }
 
-    var body: some View {
+    var body: some View { content.onDisappear { flow.selecting = false; flow.picked = [] } }
+
+    private var content: some View {
         VStack(spacing: 8) {
             HStack { AddPhotosButton(session: session); Spacer(); SelectToggle() }.padding(.horizontal, 10).frame(height: 36)
             ScrollView {

@@ -52,6 +52,10 @@ final class PhoneFlow {
         snap.representativeIDs = []
         old.saveTask?.cancel()
         let s = EditSession.restore(snap, library: model.library, store: model.store)
+        s.tool = old.tool
+        s.mixerBand = old.mixerBand
+        s.wheelZone = old.wheelZone
+        s.maskKind = old.maskKind
         model.session = s
         s.scheduleRender()
         s.startAnalysis()

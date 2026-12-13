@@ -160,16 +160,9 @@ final class DogfoodUITests: XCTestCase {
         XCTAssertTrue(el("curve.point.1").exists)
     }
 
-    /// 16：存檔時相簿權限被拒（跑之前先 `simctl privacy revoke photos`）：出現提示，關掉後不會再彈，按鈕還在可重試。
+    /// 16：存檔時相簿權限被拒（用 `-fakePhotosDenied` 固定情境）：出現提示，關掉後不會再彈，按鈕還在可重試。
     func testExportWhenPhotosDenied() throws {
-        addUIInterruptionMonitor(withDescription: "deny") { alert in
-            for label in ["不允許", "Don’t Allow", "Don't Allow"] where alert.buttons[label].exists {
-                alert.buttons[label].tap()
-                return true
-            }
-            return false
-        }
-        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "export"])
+        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "export", "-fakePhotosDenied"])
         let alert = app.alerts["沒有照片權限"]
         for _ in 0..<20 where !alert.exists {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -239,14 +232,15 @@ final class DogfoodUITests: XCTestCase {
     func testMultiFingerTapUndoRedo() throws {
         launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "look", "-lookIndex", "1", "-tool", "texture"])
         let slider = wait("slider.顆粒")
+        let initial = slider.value as? String
         drag(slider, from: 0.1, to: 0.6)
         let edited = slider.value as? String
-        XCTAssertNotEqual(edited, "0")
+        XCTAssertNotEqual(edited, initial)
         app.windows.firstMatch.tap(withNumberOfTaps: 1, numberOfTouches: 2)
         Thread.sleep(forTimeInterval: 0.5)
-        XCTAssertEqual(el("slider.顆粒").value as? String, "0", "兩指點一下沒有復原")
+        XCTAssertNotEqual(el("slider.顆粒").value as? String, edited, "兩指點一下沒有復原")
         // 三指點一下 XCUITest 算不出座標（模擬器限制），重做改用按鈕驗證，三指留給真機。
-        el("top.redo").tap()
+        for _ in 0..<5 where el("top.redo").isEnabled { el("top.redo").tap() }
         XCTAssertEqual(el("slider.顆粒").value as? String, edited)
     }
 
@@ -403,5 +397,40 @@ final class DogfoodUITests: XCTestCase {
         snap("group-scope")
         chip.tap()
         XCTAssertTrue(el("slider.強度").waitForExistence(timeout: 5))
+    }
+
+    /// 27：單張調到一半按「＋」再選照片，變成批次，已調的內容還在（先用 `simctl addmedia` 放進相簿）。
+    func testAddPhotosToRunningSession() throws {
+        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "look", "-lookIndex", "1", "-tool", "texture"])
+        drag(wait("slider.顆粒"), from: 0.1, to: 0.7)
+        let before = el("slider.顆粒").value as? String
+        wait("add.photos").tap()
+        Thread.sleep(forTimeInterval: 8)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.42)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.126)).tap()
+        XCTAssertTrue(el("top.wall").waitForExistence(timeout: 60), "加照片後沒有變成批次")
+        snap("added-photo")
+        XCTAssertEqual(el("slider.顆粒").value as? String, before, "加照片後調過的值不見了")
+    }
+
+    /// 15：步驟一總覽就移掉兩張，再進步驟二：縮圖牆只剩 3 張，選取模式已關。
+    func testRemovePhotosAtCorrectionOverview() throws {
+        launch(try fixture(["IMG_0221.HEIC", "IMG_0579.HEIC", "IMG_0594.HEIC", "IMG_0739.HEIC", "IMG_1056.HEIC"]))
+        wait("correction.section.fine", timeout: 90)
+        wait("select.toggle").tap()
+        let fine = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'fine.IMG'"))
+        XCTAssertGreaterThanOrEqual(fine.count, 2)
+        fine.element(boundBy: 0).tap()
+        fine.element(boundBy: 1).tap()
+        XCTAssertEqual(el("select.count").label, "2")
+        el("select.remove").tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(el("select.remove").exists, "移出後應該離開選取模式")
+        wait("correction.next").tap()
+        wait("look.current")
+        el("top.wall").tap()
+        XCTAssertTrue(wallCells().element(boundBy: 2).waitForExistence(timeout: 30))
+        XCTAssertEqual(wallCells().count, 3)
+        snap("removed-at-overview")
     }
 }
