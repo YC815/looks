@@ -1,3 +1,5 @@
+import Foundation
+let perfLog = ProcessInfo.processInfo.arguments.contains("-perf")
 import CoreImage
 import Foundation
 import LooksEngine
@@ -64,6 +66,7 @@ extension EditSession {
         preview.noLook = holdMode == .noLook ? r.noLook : nil
         preview.overlay = r.overlay
         preview.millis = r.millis
+        if perfLog { FileHandle.standardError.write(Data(String(format: "render %.0f ms\n", r.millis).utf8)) }
     }
 
     // MARK: 縮圖（左欄、縮圖牆、Look 列）

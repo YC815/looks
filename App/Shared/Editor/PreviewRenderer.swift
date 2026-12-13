@@ -45,7 +45,11 @@ enum PreviewRenderer {
         let start = Date()
         let engine = RenderEngine.shared
         let out = engine.image(r.proxy, r.params, masks: r.masks, quality: .full)
+        let built = Date()
         let image = engine.cgImage(out)
+        if perfLog {
+            FileHandle.standardError.write(Data(String(format: "  build %.0f ms, cg %.0f ms\n", built.timeIntervalSince(start) * 1000, Date().timeIntervalSince(built) * 1000).utf8))
+        }
         var result = RenderResult(photoID: r.photoID, image: image, millis: 0)
         if r.wantOriginal { result.original = engine.cgImage(r.proxy) }
         if r.wantNoLook {

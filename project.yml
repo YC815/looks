@@ -71,5 +71,7 @@ schemes:
     build:
       targets:
         Looks-macOS: all
+    run:
+      config: Release
     test:
       targets: [Looks-macOSTests]

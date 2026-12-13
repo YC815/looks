@@ -35,7 +35,10 @@ struct MasksPanel: View {
             if let i = index { sliders(i) }
         }
         .accessibilityIdentifier("panel.masks")
-        .onAppear { if !available(session.maskKind) { session.maskKind = .linear } }
+        .onAppear {
+            if !available(session.maskKind) { session.maskKind = .linear }
+            if index == nil { select(session.maskKind) }
+        }
     }
 
     private func typeButton(_ kind: MaskKind) -> some View {

@@ -33,11 +33,14 @@ struct EditorView: View {
     }
 
     @ViewBuilder private var center: some View {
-        switch session.step {
-        case .export: ExportOverview(session: session)
-        default:
-            if session.showWall { ThumbnailWall(session: session) } else { SinglePhotoStage(session: session) }
+        Group {
+            switch session.step {
+            case .export: ExportOverview(session: session)
+            default:
+                if session.showWall { ThumbnailWall(session: session) } else { SinglePhotoStage(session: session) }
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func handle(_ press: KeyPress) -> KeyPress.Result {

@@ -120,14 +120,14 @@ struct LookTile: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                Group {
+                Color.clear.aspectRatio(1, contentMode: .fit).overlay {
                     if let image {
                         Image(decorative: image, scale: 1).resizable().scaledToFill()
                     } else {
                         Rectangle().fill(.quaternary)
                     }
                 }
-                .aspectRatio(1, contentMode: .fit)
+                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.m))
                 .overlay(RoundedRectangle(cornerRadius: Tokens.Radius.m)
                     .stroke(selected ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: selected ? 3 : 1))
