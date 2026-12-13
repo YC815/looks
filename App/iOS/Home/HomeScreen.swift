@@ -15,7 +15,13 @@ struct HomeScreen: View {
                 Text("Looks").font(.system(size: 34, weight: .bold))
                     .padding(.top, 8)
                 pickTile
-                if let snap = model.unfinished { UnfinishedCard(snapshot: snap) }
+                if !model.unfinished.isEmpty {
+                    VStack(spacing: 10) {
+                        ForEach(Array(model.unfinished.enumerated()), id: \.element.id) { i, snap in
+                            UnfinishedCard(snapshot: snap, index: i)
+                        }
+                    }
+                }
                 lookGrid
             }
             .padding(.horizontal, 20).padding(.bottom, 32)
@@ -113,6 +119,7 @@ struct HomeScreen: View {
 /// 沒存完的工作：一張卡片，點了回到離開時的步驟。
 struct UnfinishedCard: View {
     let snapshot: SessionSnapshot
+    var index = 0
     @Environment(AppModel.self) private var model
     @Environment(PhoneFlow.self) private var flow
     @State private var thumb: CGImage?
@@ -122,13 +129,14 @@ struct UnfinishedCard: View {
         HStack(spacing: 14) {
             Button {
                 flow.lookEditSessionID = nil
-                model.resume()
+                model.resume(snapshot)
             } label: {
                 HStack(spacing: 14) {
                     PhotoCell(image: thumb, aspect: 1, radius: 14).frame(width: 64)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(snapshot.photos.count) 張").font(.system(size: 17, weight: .semibold))
-                        Text(snapshot.step.title).font(.system(size: 13)).foregroundStyle(.secondary)
+                        Text("\(snapshot.step.title)・\(snapshot.savedAt.formatted(.relative(presentation: .named)))")
+                            .font(.system(size: 13)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Image(systemName: "arrow.right.circle.fill").font(.system(size: 28)).foregroundStyle(.primary)
@@ -138,18 +146,18 @@ struct UnfinishedCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel("未完成")
             .accessibilityValue("\(snapshot.photos.count) 張，\(snapshot.step.title)")
-            .accessibilityIdentifier("home.unfinished")
+            .accessibilityIdentifier("home.unfinished.\(index)")
             Button { confirmDiscard = true } label: {
                 Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.secondary)
                     .frame(width: 36, height: 36).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("捨棄").accessibilityIdentifier("home.unfinished.discard")
+            .accessibilityLabel("捨棄").accessibilityIdentifier("home.unfinished.discard.\(index)")
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.quaternary.opacity(0.5)))
         .confirmationDialog("捨棄未完成的工作", isPresented: $confirmDiscard, titleVisibility: .hidden) {
-            Button("捨棄", role: .destructive) { model.discardUnfinished() }
+            Button("捨棄", role: .destructive) { model.discardUnfinished(snapshot.id) }
             Button("取消", role: .cancel) {}
         }
         .task {

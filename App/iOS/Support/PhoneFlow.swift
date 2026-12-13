@@ -27,8 +27,7 @@ final class PhoneFlow {
         var o = LaunchOptions(arguments: [])
         o.look = item.name
         o.step = .look
-        model.open(urls: [url], applying: o)
-        model.session?.store = nil
+        model.open(urls: [url], applying: o, persist: false)
         lookEditSessionID = model.session?.id
     }
 
@@ -45,10 +44,11 @@ final class PhoneFlow {
 
     /// 存完離開工作階段回首頁，不留「未完成」。
     func finishSession(model: AppModel) {
+        let id = model.session?.id
         model.session?.saveTask?.cancel()
         model.session = nil
-        model.discardUnfinished()
+        if let id { model.discardUnfinished(id) }
         lookEditSessionID = nil
-        PhotoImporter.cleanup(keeping: [])
+        PhotoImporter.cleanup(keeping: model.keptPhotoPaths)
     }
 }

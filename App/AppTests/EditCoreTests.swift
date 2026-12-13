@@ -413,7 +413,7 @@ final class EditCoreTests: XCTestCase {
         s.setKnob(.warmth, 30)
         s.step = .look
         let dir = tempDir()
-        let store = SessionStore(url: dir.appendingPathComponent("s.json"))
+        let store = SessionStore(directory: dir.appendingPathComponent("sessions"))
         // 照片檔不存在時 read() 會濾掉；先建出檔案。
         let files = (0..<3).map { dir.appendingPathComponent("p\($0).jpg") }
         for f in files { try Data([0]).write(to: f) }
@@ -421,10 +421,62 @@ final class EditCoreTests: XCTestCase {
         s2.setKnob(.warmth, 30)
         s2.step = .look
         try store.write(s2.snapshot())
-        let snap = try XCTUnwrap(store.read())
+        let snap = try XCTUnwrap(store.readAll().first)
         let r = EditSession.restore(snap, library: s.library, store: store)
         XCTAssertEqual(r.step, .look)
         XCTAssertEqual(r.state.application.warmth, 0.3, accuracy: 1e-9)
         XCTAssertEqual(r.photos.map(\.id), s2.photos.map(\.id))
+    }
+
+    /// 回歸：再選一批照片時，舊的未完成不能無聲消失。保留多個，滿了才問，確認後只擠掉最舊的。
+    func testUnfinishedKeepsSeveralAndAsksBeforeEvicting() {
+        let dir = tempDir()
+        let store = SessionStore(directory: dir.appendingPathComponent("sessions"))
+        let model = AppModel(library: LookLibrary(directory: tempDir()), store: store)
+        func photo(_ n: Int) -> URL {
+            let u = dir.appendingPathComponent("p\(n).jpg")
+            try? Data([0]).write(to: u)
+            return u
+        }
+        for i in 0..<SessionStore.limit {
+            model.open(urls: [photo(i)])
+            model.session?.now = { Date(timeIntervalSince1970: Double(1000 + i)) }
+            model.closeSession()
+        }
+        XCTAssertEqual(model.unfinished.count, SessionStore.limit)
+        XCTAssertEqual(model.unfinished.first?.photos.first?.path, photo(SessionStore.limit - 1).path)
+
+        model.open(urls: [photo(9)])
+        XCTAssertNil(model.session)
+        XCTAssertNotNil(model.pendingOpen)
+        XCTAssertEqual(store.readAll().count, SessionStore.limit)
+
+        model.cancelPendingOpen()
+        XCTAssertEqual(store.readAll().count, SessionStore.limit)
+
+        model.open(urls: [photo(9)])
+        model.confirmPendingOpen()
+        XCTAssertNotNil(model.session)
+        model.session?.saveNow()
+        let paths = store.readAll().flatMap { $0.photos.map(\.path) }
+        XCTAssertEqual(paths.count, SessionStore.limit)
+        XCTAssertFalse(paths.contains(photo(0).path))
+        XCTAssertTrue(paths.contains(photo(9).path))
+    }
+
+    /// 存完的工作階段不再寫回「未完成」，包含離開時的最後一次存檔。
+    func testFinishedExportDoesNotResurrect() {
+        let dir = tempDir()
+        let store = SessionStore(directory: dir.appendingPathComponent("sessions"))
+        let model = AppModel(library: LookLibrary(directory: tempDir()), store: store)
+        let u = dir.appendingPathComponent("a.jpg")
+        try? Data([0]).write(to: u)
+        model.open(urls: [u])
+        model.session?.saveNow()
+        XCTAssertEqual(store.readAll().count, 1)
+        model.finishedExport()
+        model.closeSession()
+        XCTAssertTrue(store.readAll().isEmpty)
+        XCTAssertTrue(model.unfinished.isEmpty)
     }
 }

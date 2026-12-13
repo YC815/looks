@@ -24,7 +24,10 @@ final class AppModel {
     let store: SessionStore
     var session: EditSession?
     var sheet: AppSheet?
-    var unfinished: SessionSnapshot?
+    /// 沒存完的工作階段，最新的在前。
+    var unfinished: [SessionSnapshot] = []
+    /// 未完成已滿 `SessionStore.limit` 個，再開新的會擠掉最舊的：等畫面層確認。
+    var pendingOpen: PendingOpen?
     var sample = SampleImage.fake()
     var launch: LaunchOptions
     /// 匯入的 `.look` 讀不懂時為 true，畫面層顯示一次提示後復位。
@@ -37,14 +40,14 @@ final class AppModel {
         self.library = library
         self.store = store
         self.launch = launch
-        unfinished = store.read()
+        unfinished = store.readAll()
         if let cg = ThumbnailCodec.read(Self.sampleURL) { sample = SampleImage(image: CIImage(cgImage: cg)) }
         library.refreshThumbnails(sample: sample)
-        if launch.isActive { open(urls: launch.open, applying: launch) }
+        if launch.isActive { open(urls: launch.open, applying: launch, confirmed: true) }
     }
 
     static var sampleURL: URL {
-        SessionStore.defaultURL.deletingLastPathComponent().appendingPathComponent("sample.png")
+        SessionStore.supportDirectory.appendingPathComponent("sample.png")
     }
 
     // MARK: 開啟與關閉
@@ -59,7 +62,14 @@ final class AppModel {
         s.addPhotos(photos)
     }
 
-    func open(urls: [URL], applying options: LaunchOptions? = nil) {
+    struct PendingOpen {
+        var urls: [URL]
+        var options: LaunchOptions?
+    }
+
+    /// 開一批新照片。`persist` 為 false（用範例圖調 Look）不進「未完成」。
+    /// 未完成已滿時先不開，設 `pendingOpen` 等使用者確認；`confirmed` 直接擠掉最舊的。
+    func open(urls: [URL], applying options: LaunchOptions? = nil, persist: Bool = true, confirmed: Bool = false) {
         let looks = urls.filter { $0.pathExtension.lowercased() == LookFile.fileExtension }
         if !looks.isEmpty { importLooks(looks) }
         let photos = PhotoLoader.expand(urls.filter { !looks.contains($0) })
@@ -67,13 +77,28 @@ final class AppModel {
             if looks.isEmpty { noPhotos = true }
             return
         }
+        if persist {
+            let others = store.readAll().filter { $0.id != session?.id }
+            if others.count >= SessionStore.limit {
+                guard confirmed else { pendingOpen = PendingOpen(urls: photos, options: options); return }
+                for old in others.dropFirst(SessionStore.limit - 1) { store.clear(old.id) }
+            }
+        }
         let s = EditSession(urls: photos, library: library)
-        s.store = store
+        if persist { s.store = store }
         apply(options, to: s)
         session = s
         s.startAnalysis()
         adoptSample(from: s)
     }
+
+    func confirmPendingOpen() {
+        guard let p = pendingOpen else { return }
+        pendingOpen = nil
+        open(urls: p.urls, applying: p.options, confirmed: true)
+    }
+
+    func cancelPendingOpen() { pendingOpen = nil }
 
     /// 匯入 `.look`。成功就打開最後一個的詳情；讀不懂的回傳失敗數，由畫面層提示。
     @discardableResult
@@ -91,28 +116,36 @@ final class AppModel {
         return failed
     }
 
-    func resume() {
-        guard let snap = unfinished else { return }
+    func resume(_ snap: SessionSnapshot) {
         let s = EditSession.restore(snap, library: library, store: store)
         session = s
         s.startAnalysis()
         adoptSample(from: s)
     }
 
-    func discardUnfinished() {
-        store.clear()
-        unfinished = nil
+    func discardUnfinished(_ id: UUID) {
+        store.clear(id)
+        unfinished.removeAll { $0.id == id }
     }
 
     func closeSession() {
         session?.saveNow()
         session = nil
-        unfinished = store.read()
+        unfinished = store.readAll()
     }
 
+    /// 目前這個工作階段存完了：從「未完成」拿掉，之後沒再改就不會寫回去。
     func finishedExport() {
-        store.clear()
-        unfinished = nil
+        guard let s = session else { return }
+        s.exported = true
+        s.saveTask?.cancel()
+        store.clear(s.id)
+        unfinished = store.readAll().filter { $0.id != s.id }
+    }
+
+    /// 還在「未完成」裡的匯入檔（清理匯入資料夾時要留）。
+    var keptPhotoPaths: Set<String> {
+        Set(store.readAll().flatMap { $0.photos.map(\.path) }).union(session?.photos.map(\.url.path) ?? [])
     }
 
     private func apply(_ o: LaunchOptions?, to s: EditSession) {

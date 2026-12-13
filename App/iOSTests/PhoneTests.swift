@@ -103,7 +103,7 @@ final class PhoneTests: XCTestCase {
     }
 
     func testSampleFileFallsBackToFakeScene() {
-        let model = AppModel(library: LookLibrary(directory: tempDir()), store: SessionStore(url: tempDir().appendingPathComponent("s.json")))
+        let model = AppModel(library: LookLibrary(directory: tempDir()), store: SessionStore(directory: tempDir()))
         let url = PhoneFlow.sampleFile(model: model)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
@@ -132,7 +132,7 @@ final class PhoneTests: XCTestCase {
     /// 27：單張加照片變批次，已調的旋鈕與復原紀錄都保留，工作階段還是同一個。
     func testAddingPhotosKeepsEditsAndHistory() {
         let lib = LookLibrary(directory: tempDir())
-        let model = AppModel(library: lib, store: SessionStore(url: tempDir().appendingPathComponent("s.json")))
+        let model = AppModel(library: lib, store: SessionStore(directory: tempDir()))
         let first = EditSession(urls: [URL(fileURLWithPath: "/tmp/a0.jpg")], library: lib)
         first.setKnob(.strength, 35)
         first.endEditing()

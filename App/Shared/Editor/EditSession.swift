@@ -76,6 +76,8 @@ final class EditSession {
     @ObservationIgnored var clipTask: Task<Void, Never>?
     @ObservationIgnored var areaTask: Task<Void, Never>?
     @ObservationIgnored var restored = false
+    /// 已存完：不再寫入「未完成」，直到使用者又改了東西。
+    @ObservationIgnored var exported = false
     @ObservationIgnored var now: () -> Date = { Date() }
     @ObservationIgnored var renderPending: RenderRequest?
     @ObservationIgnored var renderRunning = false
@@ -193,6 +195,7 @@ final class EditSession {
         var next = state
         body(&next)
         guard next != state else { return }
+        exported = false
         history.record(before: state, key: key, now: now())
         state = next
         touch(interactive: true)
