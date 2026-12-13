@@ -6,8 +6,12 @@ struct LooksApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(model)
+            if ProcessInfo.processInfo.arguments.contains("-gallery") {
+                ComponentGallery()
+            } else {
+                RootView()
+                    .environment(model)
+            }
         }
     }
 }

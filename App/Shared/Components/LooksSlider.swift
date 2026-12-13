@@ -1,0 +1,198 @@
+import SwiftUI
+
+/// 左側標籤：圖示或短名稱。
+enum SliderLabel: Equatable {
+    case none
+    case icon(String)
+    case name(String)
+}
+
+/// 雙向（中點 0）或單向滑桿。
+/// 軌道上：從原點長出的填色、建議值刻度、安全範圍亮段；拖動時拇指上方顯示數值。
+struct LooksSlider: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double> = -100...100
+    /// 填色起點。預設：範圍跨過 0 時為 0，否則為下限。
+    var origin: Double?
+    var label: SliderLabel = .none
+    /// 無障礙名稱與識別碼。
+    var title: String
+    var suggested: Double?
+    var safeRange: ClosedRange<Double>?
+    /// 有值時軌道畫成漸層（色相、色溫、色調），不畫填色。
+    var gradient: [Color]?
+    /// 顯示用格式。
+    var format: (Double) -> String = { String(Int($0.rounded())) }
+    var step: Double = 1
+    var onEditingChanged: (Bool) -> Void = { _ in }
+
+    @State private var dragging = false
+    @State private var startValue: Double = 0
+    @State private var snapped = false
+    @FocusState private var focused: Bool
+
+    private var originValue: Double {
+        origin ?? (range.contains(0) && range.lowerBound < 0 ? 0 : range.lowerBound)
+    }
+    private var span: Double { range.upperBound - range.lowerBound }
+    private func fraction(_ v: Double) -> CGFloat { CGFloat((v - range.lowerBound) / span) }
+    private var snapDistance: Double { span * 0.025 }
+
+    var body: some View {
+        HStack(spacing: Tokens.Space.m) {
+            labelView
+            track
+        }
+        .frame(height: Tokens.Size.touch)
+        .contentShape(Rectangle())
+        .focusable()
+        .focused($focused)
+        .focusEffectDisabled()
+        .onKeyPress(phases: [.down, .repeat]) { press in handleKey(press) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(format(value))
+        .accessibilityIdentifier("slider.\(title)")
+        .accessibilityAdjustableAction { direction in
+            let delta = direction == .increment ? step * 5 : -step * 5
+            set(value + delta)
+        }
+    }
+
+    @ViewBuilder private var labelView: some View {
+        switch label {
+        case .none:
+            EmptyView()
+        case .icon(let symbol):
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Tokens.Palette.textSecondary)
+                .frame(width: Tokens.Size.touch, alignment: .leading)
+        case .name(let text):
+            Text(text)
+                .font(Tokens.Font.label)
+                .foregroundStyle(Tokens.Palette.textSecondary)
+                .frame(width: Tokens.Size.touch, alignment: .leading)
+        }
+    }
+
+    private var track: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let usable = max(width - Tokens.Size.thumb, 1)
+            let thumbX = Tokens.Size.thumb / 2 + usable * fraction(value)
+            ZStack(alignment: .leading) {
+                trackBody(width: width, usable: usable)
+                    .frame(height: gradient == nil ? 4 : 8)
+                    .padding(.horizontal, Tokens.Size.thumb / 2)
+                Circle()
+                    .fill(.white)
+                    .frame(width: Tokens.Size.thumb, height: Tokens.Size.thumb)
+                    .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                    .scaleEffect(dragging ? 1.12 : 1)
+                    .position(x: thumbX, y: geo.size.height / 2)
+                    .overlay(alignment: .topLeading) { bubble(x: thumbX) }
+                    .overlay(focusRing(x: thumbX, height: geo.size.height))
+            }
+            .contentShape(Rectangle())
+            .gesture(drag(usable: usable))
+            .onTapGesture(count: 2) { set(resetValue) }
+            .animation(Tokens.Motion.fade, value: dragging)
+        }
+        .frame(height: Tokens.Size.touch)
+    }
+
+    private var resetValue: Double { range.contains(0) ? 0 : range.lowerBound }
+
+    @ViewBuilder private func focusRing(x: CGFloat, height: CGFloat) -> some View {
+        if focused {
+            Circle().stroke(Tokens.Palette.textSecondary, lineWidth: 1.5)
+                .frame(width: Tokens.Size.thumb + 8, height: Tokens.Size.thumb + 8)
+                .position(x: x, y: height / 2)
+        }
+    }
+
+    private func trackBody(width: CGFloat, usable: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
+            Capsule().fill(gradient.map { AnyShapeStyle(LinearGradient(colors: $0, startPoint: .leading, endPoint: .trailing)) }
+                           ?? AnyShapeStyle(Tokens.Palette.track))
+            if let safe = safeRange, gradient == nil {
+                Capsule().fill(Color.white.opacity(0.14))
+                    .frame(width: usable * (fraction(safe.upperBound) - fraction(safe.lowerBound)))
+                    .offset(x: usable * fraction(safe.lowerBound))
+            }
+            if gradient == nil { fillBar(usable: usable) }
+            if range.contains(0) && range.lowerBound < 0 {
+                Rectangle().fill(Color.white.opacity(0.5))
+                    .frame(width: 1.5, height: 10)
+                    .offset(x: usable * fraction(originValue) - 0.75)
+            }
+            if let s = suggested {
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(Color.white.opacity(0.95))
+                    .frame(width: 2, height: 12)
+                    .offset(x: usable * fraction(s) - 1)
+            }
+        }
+    }
+
+    private func fillBar(usable: CGFloat) -> some View {
+        let a = fraction(originValue), b = fraction(value)
+        return Capsule().fill(Tokens.Palette.fill)
+            .frame(width: usable * abs(b - a))
+            .offset(x: usable * min(a, b))
+    }
+
+    @ViewBuilder private func bubble(x: CGFloat) -> some View {
+        if dragging {
+            Text(format(value))
+                .font(Tokens.Font.value)
+                .foregroundStyle(Tokens.Palette.textPrimary)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .glassEffect(.regular, in: Capsule())
+                .fixedSize()
+                .position(x: x, y: -6)
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+        }
+    }
+
+    private func drag(usable: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 3)
+            .onChanged { g in
+                if !dragging {
+                    dragging = true
+                    startValue = value
+                    onEditingChanged(true)
+                }
+                set(startValue + Double(g.translation.width / usable) * span, snapToSuggested: true)
+            }
+            .onEnded { _ in
+                dragging = false
+                snapped = false
+                onEditingChanged(false)
+            }
+    }
+
+    private func set(_ new: Double, snapToSuggested: Bool = false) {
+        var v = min(max(new, range.lowerBound), range.upperBound)
+        if snapToSuggested, let s = suggested, abs(v - s) < snapDistance {
+            v = s
+            if !snapped { snapped = true; Haptics.snap() }
+        } else {
+            snapped = false
+        }
+        if step >= 1 { v = (v / step).rounded() * step }
+        value = v
+    }
+
+    private func handleKey(_ press: KeyPress) -> KeyPress.Result {
+        let amount = press.modifiers.contains(.shift) ? 10.0 : 1.0
+        switch press.key {
+        case .leftArrow: set(value - amount * step)
+        case .rightArrow: set(value + amount * step)
+        case .delete, .escape: set(resetValue)
+        default: return .ignored
+        }
+        return .handled
+    }
+}

@@ -1,0 +1,341 @@
+import SwiftUI
+import LooksEngine
+
+enum CurveChannel: String, CaseIterable, Identifiable {
+    case luma, red, green, blue
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .luma: "亮度"
+        case .red: "紅"
+        case .green: "綠"
+        case .blue: "藍"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .luma: Tokens.Palette.textPrimary
+        case .red: Tokens.Palette.red
+        case .green: Tokens.Palette.green
+        case .blue: Tokens.Palette.blue
+        }
+    }
+    /// 框上緣與下緣的顏色。亮度通道無。
+    var edgeColors: (top: Color, bottom: Color)? {
+        switch self {
+        case .luma: nil
+        case .red: (Tokens.Palette.red, Tokens.Palette.cyan)
+        case .green: (Tokens.Palette.green, Tokens.Palette.magenta)
+        case .blue: (Tokens.Palette.blue, Tokens.Palette.yellow)
+        }
+    }
+}
+
+extension Curves {
+    subscript(channel: CurveChannel) -> [CurvePoint] {
+        get {
+            switch channel {
+            case .luma: luma
+            case .red: red
+            case .green: green
+            case .blue: blue
+            }
+        }
+        set {
+            switch channel {
+            case .luma: luma = newValue
+            case .red: red = newValue
+            case .green: green = newValue
+            case .blue: blue = newValue
+            }
+        }
+    }
+}
+
+struct CurveEditor: View {
+    @Binding var curves: Curves
+    /// 各通道 256 個值（0...1 或任意非負，內部正規化）。
+    var histograms: [CurveChannel: [Double]] = [:]
+    /// 照片上被點到的亮度（0...1），畫成一條直線。
+    var probeX: Double?
+    @State private var channel: CurveChannel
+    @State private var draggingIndex: Int?
+    @State private var pendingDelete = false
+
+    init(curves: Binding<Curves>, histograms: [CurveChannel: [Double]] = [:], probeX: Double? = nil,
+         initialChannel: CurveChannel = .luma) {
+        self._curves = curves
+        self.histograms = histograms
+        self.probeX = probeX
+        self._channel = State(initialValue: initialChannel)
+    }
+
+    private let removeMargin: CGFloat = 28
+
+    var body: some View {
+        VStack(spacing: Tokens.Space.m) {
+            channelPicker
+            box
+                .aspectRatio(1, contentMode: .fit)
+            presetRow
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("curve.editor")
+    }
+
+    private var points: [CurvePoint] { CurveMath.expanded(curves[channel]) }
+
+    private func commit(_ p: [CurvePoint]) { curves[channel] = CurveMath.compacted(p) }
+
+    // MARK: 通道
+
+    private var channelPicker: some View {
+        HStack(spacing: Tokens.Space.s) {
+            ForEach(CurveChannel.allCases) { c in
+                Button { withAnimation(Tokens.Motion.fade) { channel = c } } label: {
+                    Circle().fill(c.color)
+                        .frame(width: 16, height: 16)
+                        .overlay(Circle().stroke(.white, lineWidth: channel == c ? 2 : 0).padding(-4))
+                        .overlay(alignment: .bottom) {
+                            if !curves[c].isEmpty {
+                                Circle().fill(Tokens.Palette.textSecondary).frame(width: 4, height: 4).offset(y: 12)
+                            }
+                        }
+                        .frame(width: Tokens.Size.touch, height: Tokens.Size.touch)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(c.title)
+                .accessibilityValue(channel == c ? "已選" : "")
+                .accessibilityAddTraits(channel == c ? .isSelected : [])
+                .accessibilityIdentifier("curve.channel.\(c.rawValue)")
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: 框
+
+    private var box: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            ZStack {
+                RoundedRectangle(cornerRadius: Tokens.Radius.m)
+                    .fill(Tokens.Palette.surface)
+                CurveCanvas(points: points, histogram: histograms[channel], channel: channel,
+                            probeX: probeX, dimmedDelete: pendingDelete)
+                ForEach(Array(points.enumerated()), id: \.offset) { i, p in
+                    pointHandle(i, p, size: size)
+                }
+            }
+            .coordinateSpace(name: "curveBox")
+            .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.m))
+            .overlay(RoundedRectangle(cornerRadius: Tokens.Radius.m).stroke(Tokens.Palette.hairline, lineWidth: 1))
+            .contentShape(Rectangle())
+            .gesture(addGesture(size: size))
+        }
+    }
+
+    private func position(_ p: CurvePoint, in size: CGSize) -> CGPoint {
+        CGPoint(x: p.x * size.width, y: (1 - p.y) * size.height)
+    }
+
+    private func pointHandle(_ i: Int, _ p: CurvePoint, size: CGSize) -> some View {
+        let active = draggingIndex == i
+        return Circle()
+            .fill(channel.color)
+            .overlay(Circle().stroke(Color.black.opacity(0.5), lineWidth: 1))
+            .frame(width: active ? 16 : 12, height: active ? 16 : 12)
+            .opacity(active && pendingDelete ? 0.35 : 1)
+            .frame(width: Tokens.Size.touch, height: Tokens.Size.touch)
+            .contentShape(Circle())
+            .gesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .named("curveBox"))
+                    .onChanged { g in drag(index: i, to: g.location, size: size) }
+                    .onEnded { _ in endDrag(index: i) }
+            )
+            .onTapGesture(count: 2) { removeOrReset(i) }
+            .position(position(p, in: size))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(channel.title)控制點 \(i + 1)")
+            .accessibilityValue("輸入 \(Int(p.x * 100)) 輸出 \(Int(p.y * 100))")
+            .accessibilityIdentifier("curve.point.\(i)")
+            .accessibilityAdjustableAction { dir in
+                let dy = dir == .increment ? 0.02 : -0.02
+                commit(CurveMath.moved(points, index: i, to: .init(x: p.x, y: p.y + dy)))
+            }
+    }
+
+    private func normalized(_ loc: CGPoint, size: CGSize) -> CurvePoint {
+        CurvePoint(x: Double(loc.x / size.width), y: Double(1 - loc.y / size.height))
+    }
+
+    private func isOutside(_ loc: CGPoint, size: CGSize) -> Bool {
+        loc.x < -removeMargin || loc.x > size.width + removeMargin
+            || loc.y < -removeMargin || loc.y > size.height + removeMargin
+    }
+
+    private func drag(index: Int, to loc: CGPoint, size: CGSize) {
+        draggingIndex = index
+        let interior = index > 0 && index < points.count - 1
+        let out = interior && isOutside(loc, size: size)
+        if out != pendingDelete { pendingDelete = out; if out { Haptics.snap() } }
+        guard !out else { return }
+        commit(CurveMath.moved(points, index: index, to: normalized(loc, size: size)))
+    }
+
+    private func endDrag(index: Int) {
+        if pendingDelete { commit(CurveMath.removed(points, index: index)) }
+        draggingIndex = nil
+        pendingDelete = false
+    }
+
+    private func removeOrReset(_ i: Int) {
+        let isEnd = i == 0 || i == points.count - 1
+        if isEnd {
+            commit(CurveMath.moved(points, index: i, to: .init(x: i == 0 ? 0 : 1, y: i == 0 ? 0 : 1)))
+        } else {
+            commit(CurveMath.removed(points, index: i))
+        }
+    }
+
+    /// 在空白處按下即加點並接著拖。
+    private func addGesture(size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .onChanged { g in
+                if draggingIndex == nil {
+                    guard let r = CurveMath.inserted(points, at: normalized(g.startLocation, size: size)) else { return }
+                    commit(r.points)
+                    draggingIndex = r.index
+                    Haptics.snap()
+                }
+                if let i = draggingIndex { drag(index: i, to: g.location, size: size) }
+            }
+            .onEnded { _ in if let i = draggingIndex { endDrag(index: i) } }
+    }
+
+    // MARK: 起手形狀
+
+    private var presetRow: some View {
+        HStack(spacing: Tokens.Space.s) {
+            ForEach(Array(CurveMath.Preset.allCases.enumerated()), id: \.offset) { _, preset in
+                Button { withAnimation(Tokens.Motion.spring) { commit(preset.points) } } label: {
+                    PresetGlyph(points: preset.points)
+                        .frame(width: 28, height: 28)
+                        .frame(width: Tokens.Size.touch, height: Tokens.Size.touch)
+                        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: Tokens.Radius.s))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(presetName(preset))
+                .accessibilityIdentifier("curve.preset.\(presetName(preset))")
+            }
+        }
+    }
+
+    private func presetName(_ p: CurveMath.Preset) -> String {
+        switch p {
+        case .line: "直線"
+        case .sCurve: "S 型"
+        case .invertedS: "反 S"
+        case .liftBlacks: "黑色抬高"
+        }
+    }
+}
+
+private struct PresetGlyph: View {
+    let points: [CurvePoint]
+    var body: some View {
+        Canvas { ctx, size in
+            let s = CurveMath.Spline(points: points)
+            var path = Path()
+            for i in 0...32 {
+                let x = Double(i) / 32
+                let pt = CGPoint(x: x * size.width, y: (1 - s.value(at: x)) * size.height)
+                i == 0 ? path.move(to: pt) : path.addLine(to: pt)
+            }
+            ctx.stroke(path, with: .color(Tokens.Palette.textPrimary), style: .init(lineWidth: 2, lineCap: .round))
+        }
+    }
+}
+
+/// 曲線框的繪製層：直方圖、格線、上下緣色帶、曲線、探針。
+private struct CurveCanvas: View {
+    let points: [CurvePoint]
+    let histogram: [Double]?
+    let channel: CurveChannel
+    let probeX: Double?
+    let dimmedDelete: Bool
+
+    var body: some View {
+        ZStack {
+            Canvas { ctx, size in
+                drawHistogram(&ctx, size)
+                drawGrid(&ctx, size)
+                drawCurve(&ctx, size)
+                drawProbe(&ctx, size)
+            }
+            edgeBands
+        }
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var edgeBands: some View {
+        if let edge = channel.edgeColors {
+            VStack(spacing: 0) {
+                Rectangle().fill(edge.top).frame(height: 4)
+                Spacer()
+                Rectangle().fill(edge.bottom).frame(height: 4)
+            }
+        }
+    }
+
+    private func drawHistogram(_ ctx: inout GraphicsContext, _ size: CGSize) {
+        guard let h = histogram, let peak = h.max(), peak > 0 else { return }
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: size.height))
+        for (i, v) in h.enumerated() {
+            let x = size.width * Double(i) / Double(h.count - 1)
+            path.addLine(to: CGPoint(x: x, y: size.height * (1 - 0.85 * sqrt(v / peak))))
+        }
+        path.addLine(to: CGPoint(x: size.width, y: size.height))
+        path.closeSubpath()
+        ctx.fill(path, with: .color(channel.color.opacity(channel == .luma ? 0.16 : 0.24)))
+    }
+
+    private func drawGrid(_ ctx: inout GraphicsContext, _ size: CGSize) {
+        var grid = Path()
+        for i in 1..<4 {
+            let f = CGFloat(i) / 4
+            grid.move(to: CGPoint(x: f * size.width, y: 0)); grid.addLine(to: CGPoint(x: f * size.width, y: size.height))
+            grid.move(to: CGPoint(x: 0, y: f * size.height)); grid.addLine(to: CGPoint(x: size.width, y: f * size.height))
+        }
+        ctx.stroke(grid, with: .color(.white.opacity(0.07)), lineWidth: 1)
+        var diag = Path()
+        diag.move(to: CGPoint(x: 0, y: size.height)); diag.addLine(to: CGPoint(x: size.width, y: 0))
+        ctx.stroke(diag, with: .color(.white.opacity(0.14)), style: .init(lineWidth: 1, dash: [3, 4]))
+    }
+
+    private func drawCurve(_ ctx: inout GraphicsContext, _ size: CGSize) {
+        let spline = CurveMath.Spline(points: points)
+        var path = Path()
+        let n = 96
+        for i in 0...n {
+            let x = Double(i) / Double(n)
+            let pt = CGPoint(x: x * size.width, y: (1 - spline.value(at: x)) * size.height)
+            i == 0 ? path.move(to: pt) : path.addLine(to: pt)
+        }
+        ctx.stroke(path, with: .color(channel.color), style: .init(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+    }
+
+    private func drawProbe(_ ctx: inout GraphicsContext, _ size: CGSize) {
+        guard let x = probeX else { return }
+        var line = Path()
+        line.move(to: CGPoint(x: x * size.width, y: 0))
+        line.addLine(to: CGPoint(x: x * size.width, y: size.height))
+        ctx.stroke(line, with: .color(.white.opacity(0.8)), style: .init(lineWidth: 1, dash: [4, 3]))
+        let y = CurveMath.Spline(points: points).value(at: x)
+        let dot = CGRect(x: x * size.width - 4, y: (1 - y) * size.height - 4, width: 8, height: 8)
+        ctx.fill(Path(ellipseIn: dot), with: .color(.white))
+    }
+}

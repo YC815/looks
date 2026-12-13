@@ -1,0 +1,84 @@
+import SwiftUI
+
+/// 縮放與平移狀態，以及手勢事件到回呼的轉換。兩個平台的輸入層共用。
+@MainActor
+@Observable
+final class PhotoCanvasState {
+    static let minScale: CGFloat = 1
+    static let maxScale: CGFloat = 8
+
+    var scale: CGFloat = 1
+    var offset: CGSize = .zero
+    var viewSize: CGSize = .zero
+    var imageSize: CGSize = .zero
+
+    var onTap: (CGPoint) -> Void = { _ in }
+    var onHoldBegan: (_ fingers: Int) -> Void = { _ in }
+    var onHoldEnded: (_ fingers: Int) -> Void = { _ in }
+    var onHoldDrag: (CGSize) -> Void = { _ in }
+
+    private var pinchStart: (scale: CGFloat, offset: CGSize) = (1, .zero)
+
+    /// 影像在視圖內「適合大小」的矩形（未縮放）。
+    var fitRect: CGRect {
+        guard imageSize.width > 0, imageSize.height > 0, viewSize.width > 0 else { return .zero }
+        let k = min(viewSize.width / imageSize.width, viewSize.height / imageSize.height)
+        let w = imageSize.width * k, h = imageSize.height * k
+        return CGRect(x: (viewSize.width - w) / 2, y: (viewSize.height - h) / 2, width: w, height: h)
+    }
+
+    func pinchBegan() { pinchStart = (scale, offset) }
+
+    /// factor 為自開始以來的累積倍率，anchor 為視圖座標。
+    func pinchChanged(factor: CGFloat, anchor: CGPoint) {
+        let s = min(max(pinchStart.scale * factor, Self.minScale), Self.maxScale)
+        let r = s / pinchStart.scale
+        let a = CGPoint(x: anchor.x - viewSize.width / 2, y: anchor.y - viewSize.height / 2)
+        offset = clamped(CGSize(width: a.x * (1 - r) + pinchStart.offset.width * r,
+                                height: a.y * (1 - r) + pinchStart.offset.height * r), scale: s)
+        scale = s
+    }
+
+    func pan(by delta: CGSize) {
+        offset = clamped(CGSize(width: offset.width + delta.width, height: offset.height + delta.height), scale: scale)
+    }
+
+    /// 以視圖座標縮放（Mac 滾輪用）。
+    func zoom(by factor: CGFloat, anchor: CGPoint) {
+        pinchBegan()
+        pinchChanged(factor: factor, anchor: anchor)
+    }
+
+    func reset() {
+        withAnimation(Tokens.Motion.spring) { scale = 1; offset = .zero }
+    }
+
+    func toggleZoom(at anchor: CGPoint) {
+        if scale > 1.01 {
+            reset()
+        } else {
+            withAnimation(Tokens.Motion.spring) {
+                pinchBegan()
+                pinchChanged(factor: 3, anchor: anchor)
+            }
+        }
+    }
+
+    func tap(at viewPoint: CGPoint) {
+        let fit = fitRect
+        guard fit.width > 0 else { return }
+        let cx = viewSize.width / 2, cy = viewSize.height / 2
+        let ux = (viewPoint.x - cx - offset.width) / scale + cx
+        let uy = (viewPoint.y - cy - offset.height) / scale + cy
+        let n = CGPoint(x: (ux - fit.minX) / fit.width, y: (uy - fit.minY) / fit.height)
+        guard (0...1).contains(n.x), (0...1).contains(n.y) else { return }
+        onTap(n)
+    }
+
+    private func clamped(_ o: CGSize, scale s: CGFloat) -> CGSize {
+        let fit = fitRect
+        let maxX = max((fit.width * s - viewSize.width) / 2, 0)
+        let maxY = max((fit.height * s - viewSize.height) / 2, 0)
+        return CGSize(width: min(max(o.width, -maxX), maxX), height: min(max(o.height, -maxY), maxY))
+    }
+}
