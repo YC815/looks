@@ -21,7 +21,7 @@ struct ExportScreen: View {
         .onChange(of: runner?.isFinished ?? false) { _, done in
             if done { model.finishedExport(); Haptics.commit() }
         }
-        .alert("沒有照片權限", isPresented: Binding(get: { runner?.permissionDenied ?? false }, set: { _ in })) {
+        .alert("沒有照片權限", isPresented: Binding(get: { runner?.permissionDenied ?? false }, set: { if !$0 { runner?.dismissPermissionAlert() } })) {
             Button("開啟設定") { PhotoLibrarySaver.openSettings() }
             Button("取消", role: .cancel) {}
         }

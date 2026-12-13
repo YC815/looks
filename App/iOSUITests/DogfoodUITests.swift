@@ -7,7 +7,16 @@ final class DogfoodUITests: XCTestCase {
     private let photos = "/Users/yushunchen/.z/pr/color-coach/samples/photos"
     private let shotDir = "/private/tmp/claude-501/s/050922075253/scratchpad/ios-dogfood"
 
-    override func setUp() { continueAfterFailure = false }
+    override func setUp() {
+        continueAfterFailure = false
+        addUIInterruptionMonitor(withDescription: "photos") { alert in
+            for label in ["允許完整取用", "Allow Full Access"] where alert.buttons[label].exists {
+                alert.buttons[label].tap()
+                return true
+            }
+            return false
+        }
+    }
 
     private func fixture(_ names: [String]) throws -> String {
         let dir = NSTemporaryDirectory() + "fixture-\(UUID().uuidString)"
@@ -149,5 +158,55 @@ final class DogfoodUITests: XCTestCase {
         editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
             .press(forDuration: 0.1, thenDragTo: editor.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.3)))
         XCTAssertTrue(el("curve.point.1").exists)
+    }
+
+    /// 16：存檔時相簿權限被拒（跑之前先 `simctl privacy revoke photos`）：出現提示，關掉後不會再彈，按鈕還在可重試。
+    func testExportWhenPhotosDenied() throws {
+        launch(try fixture(["IMG_0046.HEIC"]), extra: ["-step", "export"])
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 40), "沒有出現權限提示")
+        snap("denied-alert")
+        alert.buttons["取消"].tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(app.alerts.firstMatch.exists, "提示關不掉")
+        XCTAssertTrue(el("export.start").waitForExistence(timeout: 5), "沒有重試的按鈕")
+        snap("denied-after")
+    }
+
+    /// 16：存到一半取消，已存的保留，可以繼續存剩下的（先 `simctl privacy grant photos`）。
+    func testCancelExportMidway() throws {
+        launch(try fixture(["IMG_0221.HEIC", "IMG_0579.HEIC", "IMG_0594.HEIC", "IMG_0739.HEIC", "IMG_1056.HEIC"]),
+               extra: ["-step", "export"])
+        wait("export.start", timeout: 90).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        wait("export.cancel", timeout: 20).tap()
+        let resume = wait("export.start", timeout: 60)
+        snap("cancelled")
+        XCTAssertTrue(resume.exists)
+    }
+
+    private func wallCells() -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'wall.IMG'"))
+    }
+
+    /// 15：選錯一堆，多選後一次移出；全選時不能移光。
+    func testSelectAndRemoveSeveralPhotos() throws {
+        launch(try fixture(["IMG_0221.HEIC", "IMG_0579.HEIC", "IMG_0594.HEIC", "IMG_0739.HEIC", "IMG_1056.HEIC"]),
+               extra: ["-step", "look", "-wall", "1"])
+        wait("select.toggle", timeout: 60).tap()
+        XCTAssertTrue(wallCells().element(boundBy: 4).waitForExistence(timeout: 60))
+        snap("select-mode")
+        wallCells().element(boundBy: 0).tap()
+        snap("select-one")
+        wallCells().element(boundBy: 1).tap()
+        XCTAssertEqual(el("select.count").label, "2")
+        snap("select-two")
+        el("select.remove").tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(wallCells().count, 3)
+        el("select.toggle").tap()
+        for i in 0..<3 { wallCells().element(boundBy: i).tap() }
+        XCTAssertFalse(el("select.remove").isEnabled, "不能把整批移光")
+        snap("select-all")
     }
 }

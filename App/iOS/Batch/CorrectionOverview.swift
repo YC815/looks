@@ -12,6 +12,7 @@ struct CorrectionOverview: View {
 
     var body: some View {
         VStack(spacing: 8) {
+            HStack { AddPhotosButton(session: session); Spacer(); SelectToggle() }.padding(.horizontal, 10).frame(height: 36)
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if session.isAnalyzing { progress }
@@ -21,6 +22,7 @@ struct CorrectionOverview: View {
                 .padding(.horizontal, 14).padding(.top, 4)
             }
             .scrollIndicators(.hidden)
+            SelectionBar(session: session)
             PrimaryButton(title: "下一步", symbol: "arrow.right") {
                 session.step = .look
                 session.showWall = false
@@ -59,6 +61,7 @@ struct CorrectionOverview: View {
             VStack(spacing: 6) {
                 PhotoCell(image: session.preview.thumbs[e.id], aspect: 4.0 / 3, fill: false, radius: 14)
                     .overlay(alignment: .topTrailing) { mark(seen) }
+                    .overlay(alignment: .bottomTrailing) { PickMark(id: e.id) }
                 if let flag = e.reason {
                     FlagBadge(text: flag.label, symbol: flag.symbol, tone: flag.isCaution ? .caution : .info)
                 }
@@ -85,7 +88,10 @@ struct CorrectionOverview: View {
             header("checkmark.circle", "\(fine.count) 張沒問題", tone: Tokens.Palette.textSecondary, id: "fine")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
                 ForEach(fine) { e in
-                    Button { open(e) } label: { PhotoCell(image: session.preview.thumbs[e.id], radius: 6) }
+                    Button { open(e) } label: {
+                        PhotoCell(image: session.preview.thumbs[e.id], radius: 6)
+                            .overlay(alignment: .bottomTrailing) { PickMark(id: e.id) }
+                    }
                         .buttonStyle(.plain)
                         .accessibilityLabel("照片 \(e.name)").accessibilityIdentifier("fine.\(e.name)")
                 }
@@ -106,6 +112,7 @@ struct CorrectionOverview: View {
     }
 
     private func open(_ e: PhotoEntry) {
+        if flow.selecting { flow.tap(e.id); return }
         session.select(e.id)
         withAnimation(Tokens.Motion.spring) { session.showWall = false }
     }

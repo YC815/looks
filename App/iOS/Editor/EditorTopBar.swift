@@ -29,7 +29,7 @@ struct EditorTopBar: View {
             }
             .glassEffect(.regular, in: Capsule())
             if session.step == .look {
-                if session.isBatch { wallToggle }
+                if session.isBatch { wallToggle } else { AddPhotosButton(session: session) }
                 savePill
             }
         }

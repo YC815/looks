@@ -41,6 +41,8 @@ final class PhoneExport {
 
     func stop() { cancel.set() }
 
+    func dismissPermissionAlert() { permissionDenied = false }
+
     private func run(_ list: [ExportJob.Item]) {
         guard !isRunning, !list.isEmpty else { return }
         isRunning = true

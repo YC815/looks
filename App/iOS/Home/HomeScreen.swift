@@ -116,6 +116,7 @@ struct UnfinishedCard: View {
     @Environment(AppModel.self) private var model
     @Environment(PhoneFlow.self) private var flow
     @State private var thumb: CGImage?
+    @State private var confirmDiscard = false
 
     var body: some View {
         HStack(spacing: 14) {
@@ -138,7 +139,7 @@ struct UnfinishedCard: View {
             .accessibilityLabel("未完成")
             .accessibilityValue("\(snapshot.photos.count) 張，\(snapshot.step.title)")
             .accessibilityIdentifier("home.unfinished")
-            Button { model.discardUnfinished() } label: {
+            Button { confirmDiscard = true } label: {
                 Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.secondary)
                     .frame(width: 36, height: 36).contentShape(Rectangle())
             }
@@ -147,6 +148,10 @@ struct UnfinishedCard: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.quaternary.opacity(0.5)))
+        .confirmationDialog("捨棄未完成的工作", isPresented: $confirmDiscard, titleVisibility: .hidden) {
+            Button("捨棄", role: .destructive) { model.discardUnfinished() }
+            Button("取消", role: .cancel) {}
+        }
         .task {
             guard let first = snapshot.photos.first else { return }
             let path = first.path

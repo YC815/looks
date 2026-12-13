@@ -127,4 +127,21 @@ final class PhoneTests: XCTestCase {
             print("VISION-FOREGROUND: error \(error)")
         }
     }
+
+    /// 27：單張加照片變批次，已調的旋鈕與復原紀錄之外的狀態保留。
+    func testAddingPhotosKeepsEdits() {
+        let lib = LookLibrary(directory: tempDir())
+        let model = AppModel(library: lib, store: SessionStore(url: tempDir().appendingPathComponent("s.json")))
+        let first = EditSession(urls: [URL(fileURLWithPath: "/tmp/a0.jpg")], library: lib)
+        first.setKnob(.strength, 35)
+        first.endEditing()
+        model.session = first
+        PhoneFlow().addPhotos([URL(fileURLWithPath: "/tmp/a1.jpg"), URL(fileURLWithPath: "/tmp/a2.jpg")], model: model)
+        let now = try! XCTUnwrap(model.session)
+        XCTAssertNotEqual(now.id, first.id)
+        XCTAssertEqual(now.photos.count, 3)
+        XCTAssertTrue(now.isBatch)
+        XCTAssertEqual(now.photos.first?.id, first.photos.first?.id)
+        XCTAssertEqual(now.knob(.strength), 35, accuracy: 0.001)
+    }
 }
