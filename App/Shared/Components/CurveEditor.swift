@@ -91,7 +91,8 @@ struct CurveEditor: View {
             } else {
                 VStack(spacing: Tokens.Space.m) {
                     channelPicker
-                    box.aspectRatio(1, contentMode: .fit)
+                    // 1100×700 的最小視窗，右欄在曲線下不必捲動：方框不超過 210 點。
+                    box.aspectRatio(1, contentMode: .fit).frame(maxWidth: 210)
                     presetRow
                 }
             }
