@@ -5,3 +5,5 @@ DerivedData/
 out/
 xcuserdata/
 *.xcuserstate
+Looks.xcodeproj/
+.claude/
