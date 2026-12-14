@@ -41,8 +41,9 @@ struct MasksPanel: View {
     }
 
     private func typeButton(_ kind: MaskKind) -> some View {
-        let on = session.maskKind == kind
         let has = session.activeLook.masks.contains { $0.kind == kind }
+        // 還沒加的類型不畫成選中（否則看起來像已選、其實沒有遮罩也沒有滑桿）。
+        let on = session.maskKind == kind && has
         return Button { select(kind) } label: {
             VStack(spacing: 3) {
                 Image(systemName: Self.symbols[kind] ?? "circle").font(.system(size: 18))

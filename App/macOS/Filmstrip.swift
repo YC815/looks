@@ -37,7 +37,9 @@ struct Filmstrip: View {
         HStack(spacing: 6) {
             Image(systemName: s.symbol).font(.system(size: 12, weight: .semibold))
             Text("\(s.photos.count)").font(Tokens.Font.value)
-            if s.groupIndex != nil, s.title.contains(" ") {
+            if let d = s.detail {
+                Text(d).font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.textTertiary).lineLimit(1)
+            } else if s.groupIndex != nil, s.title.contains(" ") {
                 Text(s.title.split(separator: " ").last.map(String.init) ?? "")
                     .font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.textTertiary)
             }
@@ -50,7 +52,7 @@ struct Filmstrip: View {
         .foregroundStyle(s.id == "review" ? Tokens.Palette.warning : Tokens.Palette.textSecondary)
         .padding(.vertical, 6).padding(.horizontal, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tokens.Palette.background.opacity(0.92))
+        .background(Tokens.Palette.background)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(s.title)
         .accessibilityValue("\(s.photos.count) 張")

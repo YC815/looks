@@ -341,6 +341,11 @@ private struct PresetGlyph: View {
     let points: [CurvePoint]
     var body: some View {
         Canvas { ctx, size in
+            // 淡淡的對角參考線：直線和「黑色抬高」才分得出來。
+            var ref = Path()
+            ref.move(to: CGPoint(x: 0, y: size.height)); ref.addLine(to: CGPoint(x: size.width, y: 0))
+            ctx.stroke(ref, with: .color(Tokens.Palette.textTertiary.opacity(0.45)),
+                       style: .init(lineWidth: 1, dash: [2, 2]))
             let s = CurveMath.Spline(points: points)
             var path = Path()
             for i in 0...32 {

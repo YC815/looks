@@ -344,6 +344,15 @@ final class EditCoreTests: XCTestCase {
         XCTAssertEqual(s.currentID, s.photos[1].id)
     }
 
+    func testGroupTimeRange() {
+        let tz = TimeZone(secondsFromGMT: 0)!
+        let t0 = 1_700_000_000.0   // 2023-11-14 22:13:20 UTC
+        XCTAssertEqual(EditSession.timeRange([t0], timeZone: tz), "22:13")
+        XCTAssertEqual(EditSession.timeRange([t0, t0 + 3000], timeZone: tz), "22:13–23:03")
+        XCTAssertEqual(EditSession.timeRange([t0, t0 + 86_400], timeZone: tz), "11/14 22:13–11/15 22:13")
+        XCTAssertNil(EditSession.timeRange([], timeZone: tz))
+    }
+
     func testReExportKeepsSameOutputNames() {
         let s = session()
         for e in s.photos { e.status = .ready }

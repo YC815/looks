@@ -36,7 +36,7 @@ struct SinglePhotoStage: View {
 
     @ViewBuilder private var canvas: some View {
         if let images {
-            PhotoCanvas(image: images.main, overlay: preview.overlay, overlayOpacity: clippingOverlay ? 0.5 : 0.28, comparison: images.comparison, split: $split,
+            PhotoCanvas(image: images.main, overlay: preview.overlay, overlayOpacity: overlayOpacity, comparison: images.comparison, split: $split,
                         onTap: { tapped($0) },
                         onHoldBegan: { holdBegan($0) },
                         onHoldEnded: { _ in holdEnded() },
@@ -73,9 +73,13 @@ struct SinglePhotoStage: View {
         }
     }
 
-    private var clippingOverlay: Bool {
-        if case .clipping = session.overlayKind { return true }
-        return false
+    /// 過曝警示要看得清楚；遮罩範圍只淡淡標出，不蓋掉拖曝光、色溫時照片真正的顏色；其他範圍疊層 28%。
+    private var overlayOpacity: Double {
+        switch session.overlayKind {
+        case .clipping: 0.5
+        case .mask: 0.12
+        default: 0.28
+        }
     }
 
     private var statusBadges: some View {

@@ -11,9 +11,9 @@ enum SliderLabel: Equatable {
 }
 
 /// 雙向（中點 0）或單向滑桿。
-/// 軌道上：從原點長出的填色、建議值刻度、安全範圍亮段；拖動時拇指上方顯示數值。
-/// 手機預設另有兩件事：精細微調（手指往上或下離開軌道，靈敏度逐步降到 1/10，氣泡顯示倍率）、
-/// 右側固定顯示目前數值。Mac 預設都關。
+/// 軌道上：從原點長出的填色、建議值刻度、安全範圍亮段。
+/// 右側固定顯示目前數值（`showsValue`）。手機另有精細微調（手指往上或下離開軌道，靈敏度逐步降到 1/10，
+/// 氣泡顯示倍率），拖動時拇指上方顯示氣泡；Mac 沒有氣泡。
 struct LooksSlider: View {
     @Binding var value: Double
     var range: ClosedRange<Double> = -100...100
@@ -35,7 +35,7 @@ struct LooksSlider: View {
     /// 手指離開軌道降低靈敏度。
     var fineTuning = Platform.isPhone
     /// 右側固定顯示數值（一次只有一根滑桿時用，不佔位置）。
-    var showsValue = Platform.isPhone
+    var showsValue = true
     /// 右側數值欄寬度。
     var valueWidth: CGFloat = 50
     var onEditingChanged: (Bool) -> Void = { _ in }
@@ -78,6 +78,14 @@ struct LooksSlider: View {
             let delta = direction == .increment ? step * 5 : -step * 5
             set(value + delta)
         }
+        #if os(macOS)
+        // 輔助工具要讀得到目前數值、也要能直接設值：對外呈現成標準滑桿。
+        .accessibilityRepresentation {
+            Slider(value: Binding(get: { value }, set: { set($0) }), in: range) { Text(title) }
+                .accessibilityValue(format(value))
+                .accessibilityIdentifier("slider.\(title)")
+        }
+        #endif
     }
 
     @ViewBuilder private var labelView: some View {
@@ -174,7 +182,8 @@ struct LooksSlider: View {
     }
 
     @ViewBuilder private func bubble(x: CGFloat) -> some View {
-        if dragging {
+        // Mac 的數值固定在右側，不另開氣泡（氣泡會蓋住上方的分頁與控制項）。
+        if dragging && (fineTuning || !showsValue) {
             HStack(spacing: 4) {
                 Text(format(value)).font(Tokens.Font.value)
                 if factor < 0.95 {
