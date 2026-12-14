@@ -217,4 +217,68 @@ final class PhoneTests: XCTestCase {
         let dup2 = try? lib.duplicate(look.id)
         XCTAssertEqual(dup2?.name, "\(first.name) 2 副本 2")
     }
+
+    // MARK: 第二輪複測（out/dogfood/independent-ios-2.md）
+
+    /// #1：縮圖牆的格子在整面放得下時把可用高度吃滿；放不下時退回近正方形。
+    func testWallCellsFillAvailableHeight() {
+        // 兩個分組（1 張＋3 張）、可用 450 高、寬 402：2 欄放不下，改 3 欄，兩列把高度吃滿。
+        let fit = PhoneWall.layout(available: 450, width: 402, sections: [1, 3], count: 4)
+        XCTAssertEqual(fit.columns, 3)
+        let used = fit.height * 2 + 2 * (44 + 14) + 14 + 8
+        XCTAssertGreaterThan(used, 450 * 0.9, "格子只佔 \(Int(used / 450 * 100))%")
+        XCTAssertLessThanOrEqual(used, 450 + 1)
+        // 6 張一組：2 欄 3 列放得下就用 2 欄。
+        XCTAssertEqual(PhoneWall.layout(available: 700, width: 402, sections: [6], count: 6).columns, 2)
+        // 40 張：放不下，4 欄近正方形，靠捲動。
+        let big = PhoneWall.layout(available: 450, width: 402, sections: [40], count: 40)
+        XCTAssertEqual(big.columns, 4)
+        XCTAssertEqual(big.height, (402 - 28 - 18) / 4, accuracy: 0.5)
+    }
+
+    /// #7：單張編輯時縮圖只畫小尺寸；回到縮圖牆（showWall）要重畫成牆的尺寸。
+    func testThumbnailsAreRedrawnAtWallSizeWhenWallReturns() async throws {
+        let dir = tempDir()
+        var urls: [URL] = []
+        for i in 0..<2 {
+            let ctx = CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.setFillColor(CGColor(red: CGFloat(i), green: 0.5, blue: 0.3, alpha: 1))
+            ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
+            let url = dir.appendingPathComponent("p\(i).png")
+            try ThumbnailCodec.png(ctx.makeImage()!)!.write(to: url)
+            urls.append(url)
+        }
+        let s = EditSession(urls: urls, library: LookLibrary(directory: tempDir()))
+        for e in s.photos { e.status = .ready }
+        let id = s.photos[0].id
+        func width() async -> Int {
+            for _ in 0..<100 {
+                if let w = s.preview.thumbs[id]?.width { return w }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            return 0
+        }
+        let small = await width()
+        XCTAssertGreaterThan(small, 0, "縮圖沒畫出來")
+        XCTAssertLessThanOrEqual(small, 200)
+        s.showWall = true
+        var big = small
+        for _ in 0..<100 where big <= 200 {
+            try? await Task.sleep(for: .milliseconds(50))
+            big = s.preview.thumbs[id]?.width ?? 0
+        }
+        XCTAssertGreaterThan(big, 300, "回到縮圖牆後縮圖仍是 \(big) 像素寬")
+    }
+
+    /// #8：啟動畫面用深色底（不是預設的白）。
+    func testLaunchScreenUsesDarkBackground() throws {
+        let launch = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "UILaunchScreen") as? [String: Any])
+        let name = try XCTUnwrap(launch["UIColorName"] as? String, "UILaunchScreen 沒指定底色")
+        let color = try XCTUnwrap(UIColor(named: name, in: Bundle.main, compatibleWith: nil), "找不到顏色 \(name)")
+        var r: CGFloat = 1
+        color.getRed(&r, green: nil, blue: nil, alpha: nil)
+        XCTAssertLessThan(r, 0.15, "啟動畫面底色不夠暗：\(r)")
+    }
 }

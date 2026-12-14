@@ -254,12 +254,19 @@ struct NewLookSheet: View {
     private var saveBar: some View {
         @Bindable var m = m
         return HStack {
-            TextField("名稱", text: $m.name).textFieldStyle(.roundedBorder).submitLabel(.done)
+            TextField("名稱", text: $m.name).submitLabel(.done)
+                .font(.system(size: 17)).foregroundStyle(Tokens.Palette.textPrimary)
+                .padding(.horizontal, 14).frame(height: 48)
+                .background(RoundedRectangle(cornerRadius: Tokens.Radius.m, style: .continuous).fill(Tokens.Palette.surfaceRaised))
                 .accessibilityIdentifier("new.name")
-            Button("儲存") { save() }
-                .buttonStyle(.borderedProminent).controlSize(.large)
-                .disabled(m.name.trimmingCharacters(in: .whitespaces).isEmpty)
-                .accessibilityIdentifier("new.save")
+            let valid = !m.name.trimmingCharacters(in: .whitespaces).isEmpty
+            Button { save() } label: {
+                Text("儲存").font(Tokens.Font.button).foregroundStyle(.black)
+                    .padding(.horizontal, 22).frame(height: 48)
+                    .background(Capsule().fill(Tokens.Palette.fill.opacity(valid ? 1 : 0.35))).contentShape(Capsule())
+            }
+            .buttonStyle(.plain).disabled(!valid)
+            .accessibilityIdentifier("new.save")
         }
     }
 

@@ -31,7 +31,8 @@ targets:
       path: App/iOS/Info.plist
       properties:
         CFBundleDisplayName: Looks
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         NSPhotoLibraryUsageDescription: Looks 需要照片權限，才能把調色後的照片存進「Looks」相簿。
         NSPhotoLibraryAddUsageDescription: Looks 需要權限，才能把調色後的照片另存到你的照片庫。
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

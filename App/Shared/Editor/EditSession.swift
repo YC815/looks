@@ -45,7 +45,14 @@ final class EditSession {
         set { scope = newValue ? .this : .all }
     }
     @ObservationIgnored private var reviewTask: Task<Void, Never>?
-    var showWall = false { didSet { if showWall != oldValue { refreshLookModified() } } }
+    var showWall = false {
+        didSet {
+            guard showWall != oldValue else { return }
+            refreshLookModified()
+            // 單張編輯時縮圖只畫小尺寸；回到縮圖牆要用牆的尺寸重畫，不然格子是糊的。
+            if showWall { scheduleWall() }
+        }
+    }
     var holdMode: HoldMode = .none { didSet { if holdMode != oldValue { scheduleRender() } } }
     private(set) var lookModified = false
     /// 目前這張（或目標）實際生效的 Look 是從 Look 庫哪一個起手的。

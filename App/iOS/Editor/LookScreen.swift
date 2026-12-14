@@ -28,6 +28,9 @@ struct LookControls: View {
                 if session.isBatch { scopeRow }
                 if let tool = session.tool {
                     panel(tool)
+                } else if picker {
+                    LookStrip(session: session, onPick: { withAnimation(Tokens.Motion.fade) { picker = false } },
+                              onClose: { withAnimation(Tokens.Motion.fade) { picker = false } })
                 } else {
                     lookRow
                     knobs
@@ -40,10 +43,7 @@ struct LookControls: View {
             LooksToolBar(selection: $s.tool, modified: session.phoneModifiedTools)
                 .padding(.horizontal, 8)
         }
-        .sheet(isPresented: $picker) {
-            LookStrip(session: session, onPick: { picker = false })
-                .padding(.top, 24).presentationDetents([.height(170)]).looksDarkSurface()
-        }
+        .onChange(of: session.tool) { _, _ in picker = false }
     }
 
     @ViewBuilder private func panel(_ tool: EditTool) -> some View {
@@ -62,7 +62,7 @@ struct LookControls: View {
     @ViewBuilder private var lookRow: some View {
         if session.isBatch {
             HStack(spacing: 8) {
-                Button { picker = true } label: {
+                Button { withAnimation(Tokens.Motion.fade) { picker = true } } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "camera.filters").font(.system(size: 15))
                         Text(lookName).font(.system(size: 15, weight: .semibold)).lineLimit(1)
@@ -194,6 +194,8 @@ struct LookControls: View {
 struct LookStrip: View {
     let session: EditSession
     var onPick: () -> Void
+    /// 有值時，標題列右側出現收起鈕（批次的 Look 選擇層）。
+    var onClose: (() -> Void)?
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -208,20 +210,26 @@ struct LookStrip: View {
                 }
                 Spacer()
                 SaveLookButton(session: session)
+                if let onClose {
+                    Button(action: onClose) {
+                        Image(systemName: "chevron.down").font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Tokens.Palette.textPrimary)
+                            .frame(width: 44, height: 32).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("收起").accessibilityIdentifier("look.picker.close")
+                }
             }
             .frame(height: 32).padding(.horizontal, 4)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        LookThumbnail(image: session.preview.lookThumbs[PreviewState.noLookKey], name: "無",
-                                      selected: session.activeSourceID == nil && !session.lookModified, size: 60,
-                                      action: { session.applyLook(nil); Haptics.commit(); onPick() })
-                            .id(UUID.zero)
-                        ForEach(session.library.all) { item in tile(item).id(item.id) }
-                    }
-                    .padding(.vertical, 2).padding(.horizontal, 2)
+            // 永遠從最左邊（「無」、內建）開始；自己的 Look 多時，選中的那格在右邊也不會把內建擠出畫面。
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    LookThumbnail(image: session.preview.lookThumbs[PreviewState.noLookKey], name: "無",
+                                  selected: session.activeSourceID == nil && !session.lookModified, size: 60,
+                                  action: { session.applyLook(nil); Haptics.commit(); onPick() })
+                    ForEach(session.library.all) { item in tile(item) }
                 }
-                .onAppear { proxy.scrollTo(session.activeSourceID ?? UUID.zero, anchor: .center) }
+                .padding(.vertical, 2).padding(.horizontal, 2)
             }
         }
     }
@@ -239,8 +247,4 @@ struct LookStrip: View {
             }
         }
     }
-}
-
-extension UUID {
-    static let zero = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
 }

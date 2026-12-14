@@ -363,18 +363,33 @@ private struct PresetGlyph: View {
     let points: [CurvePoint]
     var body: some View {
         Canvas { ctx, size in
-            // 淡淡的對角線當參照，看得出「黑色抬高」比直線高。
+            let s = CurveMath.Spline(points: points)
+            let steps = 32
+            // 曲線與對角線之間上色：高於對角線（提亮）暖色，低於（壓暗）冷色。直線沒有色塊。
+            for i in 0..<steps {
+                let x0 = Double(i) / Double(steps)
+                let m = x0 + 0.5 / Double(steps)
+                let c = s.value(at: m)
+                guard abs(c - m) > 0.01 else { continue }
+                let rect = CGRect(x: x0 * size.width, y: (1 - max(c, m)) * size.height,
+                                  width: size.width / Double(steps) + 0.5, height: abs(c - m) * size.height)
+                ctx.fill(Path(rect), with: .color((c > m ? Tokens.Palette.warning : Tokens.Palette.clipShadow).opacity(0.55)))
+            }
             var ref = Path()
             ref.move(to: CGPoint(x: 0, y: size.height)); ref.addLine(to: CGPoint(x: size.width, y: 0))
             ctx.stroke(ref, with: .color(Tokens.Palette.textTertiary.opacity(0.7)), style: .init(lineWidth: 1, dash: [2, 2]))
-            let s = CurveMath.Spline(points: points)
             var path = Path()
-            for i in 0...32 {
-                let x = Double(i) / 32
+            for i in 0...steps {
+                let x = Double(i) / Double(steps)
                 let pt = CGPoint(x: x * size.width, y: (1 - s.value(at: x)) * size.height)
                 i == 0 ? path.move(to: pt) : path.addLine(to: pt)
             }
             ctx.stroke(path, with: .color(Tokens.Palette.textPrimary), style: .init(lineWidth: 2, lineCap: .round))
+            // 兩個端點畫成圓點：黑色抬高的左端點離開角落。
+            for p in [points.first, points.last].compactMap({ $0 }) {
+                let c = CGPoint(x: p.x * size.width, y: (1 - p.y) * size.height)
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x - 2.5, y: c.y - 2.5, width: 5, height: 5)), with: .color(Tokens.Palette.textPrimary))
+            }
         }
     }
 }

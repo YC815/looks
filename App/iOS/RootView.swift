@@ -23,21 +23,27 @@ struct RootView: View {
         .tint(Tokens.Palette.textPrimary)
         .animation(Tokens.Motion.fade, value: model.session?.id)
         .sheet(item: $model.sheet) { sheet in
-            switch sheet {
-            case .lookDetail(let id): LookDetailSheet(lookID: id)
-            case .newLook: NewLookSheet()
-            case .saveLook: EmptyView()
+            Group {
+                switch sheet {
+                case .lookDetail(let id): LookDetailSheet(lookID: id)
+                case .newLook: NewLookSheet()
+                case .saveLook: EmptyView()
+                }
             }
+            // sheet 另開一層，不繼承外面的 tint 與深色：不設就是系統藍。
+            .tint(Tokens.Palette.textPrimary)
+            .looksDarkSurface()
         }
         .saveLookPrompt()
         .environment(flow)
-        .confirmationDialog("未完成已滿 \(SessionStore.limit) 個", isPresented: Binding(
-            get: { model.pendingOpen != nil }, set: { if !$0 { model.cancelPendingOpen() } }), titleVisibility: .visible) {
-            Button("捨棄最舊的，開始新的", role: .destructive) { model.confirmPendingOpen() }
-            Button("取消", role: .cancel) {}
+        // 用提示框而不是 confirmationDialog：iPhone 上後者是浮動選單，取消鈕會被藏起來。
+        .alert("未完成已滿 \(SessionStore.limit) 個", isPresented: Binding(
+            get: { model.pendingOpen != nil }, set: { if !$0 { model.cancelPendingOpen() } })) {
+            Button("取消", role: .cancel) {}.accessibilityIdentifier("pending.cancel")
+            Button("捨棄最舊的", role: .destructive) { model.confirmPendingOpen() }.accessibilityIdentifier("pending.confirm")
         } message: {
             if let old = model.unfinished.last {
-                Text("最舊的是 \(old.photos.count) 張，\(old.savedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh-Hant"))))存的。")
+                Text("最舊的是 \(old.photos.count) 張，\(old.savedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh-Hant"))))離開的。")
             }
         }
         .onOpenURL { url in
@@ -53,6 +59,7 @@ struct RootView: View {
                 case "new": model.sheet = .newLook
                 case "detail": model.sheet = model.library.all.first.map { .lookDetail($0.id) }
                 case "save": flow.lookName = "Look"; flow.namingLook = true
+                case "pending": model.pendingOpen = AppModel.PendingOpen(urls: [AppModel.sampleURL], options: nil)
                 default: break
                 }
             }

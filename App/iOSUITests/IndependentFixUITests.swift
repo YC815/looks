@@ -97,15 +97,15 @@ final class IndependentFixUITests: XCTestCase {
         let save = wait("savelook.button")
         snap("savelook-entry")
         save.tap()
-        let field = app.alerts.textFields.firstMatch
+        let field = app.textFields["saveLook.name"]
         XCTAssertTrue(field.waitForExistence(timeout: 3))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "命名框出現時鍵盤沒有就緒")
         let name = field.value as? String ?? ""
         XCTAssertFalse(name.hasPrefix("我的 Look"), "預設名稱太籠統：\(name)")
         XCTAssertFalse(name.isEmpty)
         snap("savelook-alert")
-        app.alerts.buttons["儲存"].firstMatch.tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 3))
+        el("saveLook.save").tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 3))
         XCTAssertFalse(el("savelook.button").waitForExistence(timeout: 2), "存好後 Look 已是乾淨的，不該還有存成 Look")
         XCTAssertEqual(el("top.step").value as? String, "2 / 3 Look", "只存 Look 不該跳去存檔頁")
     }

@@ -28,10 +28,12 @@ struct PhotoCell: View {
     var aspect: CGFloat = 1
     var fill = true
     var radius: CGFloat = Tokens.Radius.s
+    /// 有值時格子固定這個高度（寬度由欄決定），不再用長寬比。
+    var height: CGFloat?
 
     var body: some View {
         Color.clear
-            .aspectRatio(aspect, contentMode: .fit)
+            .modifier(CellShape(aspect: aspect, height: height))
             .background(Tokens.Palette.surface)
             .overlay {
                 if let image {
@@ -42,6 +44,15 @@ struct PhotoCell: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: radius))
+    }
+}
+
+private struct CellShape: ViewModifier {
+    let aspect: CGFloat
+    let height: CGFloat?
+
+    func body(content: Content) -> some View {
+        if let height { content.frame(maxWidth: .infinity).frame(height: height) } else { content.aspectRatio(aspect, contentMode: .fit) }
     }
 }
 

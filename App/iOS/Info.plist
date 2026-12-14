@@ -38,7 +38,10 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Looks 需要照片權限，才能把調色後的照片存進「Looks」相簿。</string>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

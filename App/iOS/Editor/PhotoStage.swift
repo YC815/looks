@@ -30,9 +30,18 @@ struct PhotoStage: View {
         return (final, nil)
     }
 
+    /// 過曝警示要看得清楚；遮罩範圍只淡淡標出；色帶與亮度區間：範圍外變灰，範圍內留彩色。
+    private var overlayOpacity: Double {
+        switch session.overlayKind {
+        case .clipping: 0.5
+        case .mask: 0.12
+        default: 0.85
+        }
+    }
+
     @ViewBuilder private var canvas: some View {
         if let images {
-            PhotoCanvas(image: images.main, overlay: preview.overlay, comparison: images.comparison, split: $split,
+            PhotoCanvas(image: images.main, overlay: preview.overlay, overlayOpacity: overlayOpacity, comparison: images.comparison, split: $split,
                         onTap: { tapped($0) },
                         onHoldBegan: { holdBegan($0) },
                         onHoldEnded: { _ in holdEnded() },
@@ -138,7 +147,7 @@ struct PhotoStage: View {
         case .mixer:
             if let band = ColorBand(rawValue: s.band) { session.mixerBand = band }
             Haptics.snap()
-            session.pulseArea(hold: .milliseconds(1200))
+            session.pulseArea(hold: .milliseconds(2000))
         case .curves:
             session.probeX = s.lightness
             Haptics.snap()

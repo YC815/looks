@@ -1,6 +1,7 @@
 import XCTest
 import UniformTypeIdentifiers
 import ImageIO
+import CoreImage
 import LooksEngine
 @testable import Looks_macOS
 
@@ -616,5 +617,27 @@ final class EditCoreTests: XCTestCase {
         model.closeSession()
         XCTAssertTrue(store.readAll().isEmpty)
         XCTAssertTrue(model.unfinished.isEmpty)
+    }
+
+    /// #9：色帶疊層——範圍內透明、範圍外是這張照片的灰階，邊界乾脆。
+    func testBandOverlayGraysOutsideAndKeepsInsideClear() throws {
+        let w = 20, h = 4
+        let base = CIImage(color: CIColor(red: 0.8, green: 0.2, blue: 0.2)).cropped(to: CGRect(x: 0, y: 0, width: w, height: h))
+        let left = CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: CGRect(x: 0, y: 0, width: w / 2, height: h))
+        let right = CIImage(color: CIColor(red: 0, green: 0, blue: 0)).cropped(to: CGRect(x: w / 2, y: 0, width: w / 2, height: h))
+        let weight = right.composited(over: left)
+        let ctx = CIContext(options: [.workingColorSpace: NSNull()])
+        let image = try XCTUnwrap(OverlayBuilder.make(weight: weight, context: ctx, tint: false, grayOf: base))
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let cg = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                           space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        cg.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        XCTAssertEqual(px[2 * 4 + 3], 0, "範圍內該透明")
+        let out = px[(w - 2) * 4 ..< (w - 2) * 4 + 4]
+        XCTAssertEqual(out[out.startIndex + 3], 255, "範圍外該不透明")
+        XCTAssertEqual(out[out.startIndex], out[out.startIndex + 1], "範圍外該是灰階")
+        XCTAssertEqual(out[out.startIndex + 1], out[out.startIndex + 2])
+        XCTAssertGreaterThan(out[out.startIndex], 0, "灰階不該是黑")
     }
 }

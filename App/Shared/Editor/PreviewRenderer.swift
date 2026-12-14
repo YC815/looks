@@ -157,7 +157,7 @@ enum PreviewRenderer {
             weight = nil
         }
         guard let weight else { return nil }
-        return OverlayBuilder.make(weight: weight, context: RenderEngine.shared.context, tint: tint)
+        return OverlayBuilder.make(weight: weight, context: RenderEngine.shared.context, tint: tint, grayOf: tint ? nil : base)
     }
 
     /// 縮圖牆與 Look 列用。
@@ -198,16 +198,36 @@ enum PreviewRenderer {
 
 /// 把權重圖畫成疊在照片上的 RGBA 影像。
 enum OverlayBuilder {
-    static func make(weight: CIImage, context: CIContext, tint: Bool) -> CGImage? {
+    /// `grayOf` 有值時（色帶、亮度區間）：範圍外畫成那張照片的灰階，範圍內透明，疊上去就是「範圍外變灰」。
+    static func make(weight: CIImage, context: CIContext, tint: Bool, grayOf: CIImage? = nil) -> CGImage? {
         let rect = weight.extent.integral
         let w = Int(rect.width), h = Int(rect.height)
         guard w > 0, h > 0 else { return nil }
         var rgba = [UInt8](repeating: 0, count: w * h * 4)
         context.render(weight, toBitmap: &rgba, rowBytes: w * 4, bounds: rect, format: .RGBA8,
                        colorSpace: CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3))
+        var luma: [UInt8]?
+        if let grayOf {
+            var base = [UInt8](repeating: 0, count: w * h * 4)
+            context.render(grayOf, toBitmap: &base, rowBytes: w * 4, bounds: rect, format: .RGBA8,
+                           colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+            var values = [UInt8](repeating: 0, count: w * h)
+            for i in 0..<(w * h) {
+                let r = Double(base[i * 4]), g = Double(base[i * 4 + 1]), b = Double(base[i * 4 + 2])
+                values[i] = UInt8(min(0.2126 * r + 0.7152 * g + 0.0722 * b, 255))
+            }
+            luma = values
+        }
         for i in 0..<(w * h) {
             let v = Double(rgba[i * 4]) / 255
-            if tint {
+            if let luma {
+                // 權重低於約 0.3 才算「範圍外」：邊界要乾脆，看得出哪些區域會被調到。
+                let t = min(max((1 - v - 0.15) / 0.55, 0), 1)
+                let a = t * t * (3 - 2 * t)
+                let g = UInt8(Double(luma[i]) * a)
+                rgba[i * 4] = g; rgba[i * 4 + 1] = g; rgba[i * 4 + 2] = g
+                rgba[i * 4 + 3] = UInt8(a * 255)
+            } else if tint {
                 let a = UInt8(min(v, 1) * 255)
                 rgba[i * 4] = UInt8(Double(a) * 0.15)
                 rgba[i * 4 + 1] = UInt8(Double(a) * 0.85)
