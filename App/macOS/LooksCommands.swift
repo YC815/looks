@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LooksCommands: Commands {
     let model: AppModel
+    @AppStorage(HelpText.key) private var showHelp = true
 
     var body: some Commands {
         CommandGroup(replacing: .undoRedo) {
@@ -33,6 +34,9 @@ struct LooksCommands: Commands {
                 .disabled(model.session == nil)
         }
         CommandGroup(after: .toolbar) {
+            Divider()
+            Toggle("顯示說明", isOn: $showHelp)
+                .keyboardShortcut("/", modifiers: .command)
             Divider()
             Button("放大") { model.session?.canvasState.zoomCentered(1.25) }
                 .keyboardShortcut("=", modifiers: .command)

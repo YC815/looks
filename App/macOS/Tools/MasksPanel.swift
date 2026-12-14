@@ -32,6 +32,7 @@ struct MasksPanel: View {
                     if kind != .sky || available(.sky) { typeButton(kind) }
                 }
             }
+            if index != nil { HelpCaption(text: HelpText.mask[session.maskKind.rawValue]) }
             if let i = index { sliders(i) }
         }
         .accessibilityIdentifier("panel.masks")
@@ -123,7 +124,7 @@ struct MasksPanel: View {
                     session.pulseArea(hold: .milliseconds(1000))
                 }),
             range: range, label: .name(name), title: "\(Self.names[kind] ?? "")\(name)",
-            gradient: gradient, format: format,
+            gradient: gradient, format: format, help: HelpText.param[name],
             onEditingChanged: session.editingChanged)
     }
 
@@ -139,7 +140,7 @@ struct MasksPanel: View {
                     }
                     session.pulseArea(hold: .milliseconds(1000))
                 }),
-            range: 5...100, label: .name("大小"), title: "放射大小",
+            range: 5...100, label: .name("大小"), title: "放射大小", help: HelpText.param["大小"],
             onEditingChanged: session.editingChanged)
     }
 }

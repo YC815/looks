@@ -91,6 +91,9 @@ final class EditSession {
     @ObservationIgnored var pulseTask: Task<Void, Never>?
     @ObservationIgnored var clipTask: Task<Void, Never>?
     @ObservationIgnored var areaTask: Task<Void, Never>?
+    /// 拖動開始時的過曝／死黑比例；放開後比對，多出來才提示。
+    @ObservationIgnored var clipBefore: Double?
+    @ObservationIgnored var clipCheckPending = false
     @ObservationIgnored var restored = false
     /// 使用者（或 `-current`）自己換過照片。自動跳到「要看」只在這之前做。
     @ObservationIgnored var userNavigated = false
@@ -261,10 +264,16 @@ final class EditSession {
     func editingChanged(_ on: Bool) {
         if on { history.beginGesture() } else { history.endCoalescing() }
         interacting = on
-        guard !on else { return }
+        guard !on else { dragBegan(); return }
         settleTask?.cancel()
-        // 拖動中畫的是草稿品質：放開後補完整品質與全部縮圖。
-        if lastRequestWasDraft { scheduleRender() } else { scheduleWall() }
+        // 拖動中畫的是草稿品質：放開後補完整品質與全部縮圖，過曝檢查等完整品質那張。
+        if lastRequestWasDraft {
+            clipCheckPending = true
+            scheduleRender()
+        } else {
+            checkClippingAfterDrag()
+            scheduleWall()
+        }
     }
 
     func undo() {
@@ -289,7 +298,6 @@ final class EditSession {
     func touch(interactive: Bool = false, affecting id: UUID? = nil) {
         revision += 1
         refreshLookModified()
-        if interactive && interacting { pulseClipping() }
         if id == nil || id == currentID { scheduleRender() } else { scheduleWall() }
         scheduleSave()
     }

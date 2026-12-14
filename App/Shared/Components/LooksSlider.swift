@@ -38,8 +38,11 @@ struct LooksSlider: View {
     var showsValue = true
     /// 右側數值欄寬度。
     var valueWidth: CGFloat = 50
+    /// 滑桿下方的小字說明；「顯示說明」關掉時只留給無障礙提示。
+    var help: String?
     var onEditingChanged: (Bool) -> Void = { _ in }
 
+    @AppStorage(HelpText.key) private var showHelp = true
     @State private var dragging = false
     @State private var raw: Double = 0
     @State private var lastX: CGFloat = 0
@@ -55,6 +58,18 @@ struct LooksSlider: View {
     private var snapDistance: Double { span * 0.025 }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            control
+            if showHelp, let help {
+                Text(help).font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.textSecondary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .padding(.top, -6).padding(.bottom, 4)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var control: some View {
         HStack(spacing: Tokens.Space.m) {
             labelView
             track
@@ -74,6 +89,7 @@ struct LooksSlider: View {
         .accessibilityLabel(title)
         .accessibilityValue(format(value))
         .accessibilityIdentifier("slider.\(title)")
+        .accessibilityHint(help ?? "")
         .accessibilityAdjustableAction { direction in
             let delta = direction == .increment ? step * 5 : -step * 5
             set(value + delta)
@@ -84,6 +100,7 @@ struct LooksSlider: View {
             Slider(value: Binding(get: { value }, set: { set($0) }), in: range) { Text(title) }
                 .accessibilityValue(format(value))
                 .accessibilityIdentifier("slider.\(title)")
+        .accessibilityHint(help ?? "")
         }
         #endif
     }

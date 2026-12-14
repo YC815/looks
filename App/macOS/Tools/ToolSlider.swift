@@ -14,6 +14,8 @@ struct ToolSlider: View {
     var gradient: [Color]?
     var format: (Double) -> String = { String(Int($0.rounded())) }
     var pulse = false
+    /// 預設依參數名稱查 `HelpText.param`。
+    var help: String?
 
     var body: some View {
         let binding = session.bindLook(path, scale: scale, key: "look.\(name)")
@@ -22,6 +24,7 @@ struct ToolSlider: View {
                     range: range,
                     label: icon.map { .icon($0) } ?? .name(name),
                     title: title ?? name, safeRange: safe, gradient: gradient, format: format,
+                    help: help ?? HelpText.param[name],
                     onEditingChanged: session.editingChanged)
     }
 }

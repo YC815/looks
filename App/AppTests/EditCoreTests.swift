@@ -640,4 +640,73 @@ final class EditCoreTests: XCTestCase {
         XCTAssertEqual(out[out.startIndex + 1], out[out.startIndex + 2])
         XCTAssertGreaterThan(out[out.startIndex], 0, "灰階不該是黑")
     }
+
+    // MARK: 拖動時照片不疊警示
+
+    /// 拖滑桿時照片上不該出現過曝／死黑的紅藍色塊：使用者要邊拉邊看結果。
+    func testDraggingDoesNotCoverPhotoWithClippingWarning() {
+        let s = session()
+        s.step = .look
+        s.editingChanged(true)
+        s.editLook("look.曝光") { $0.basic.exposure = 1.5 }
+        XCTAssertEqual(s.overlayKind, .none)
+        s.editingChanged(false)
+    }
+
+    /// 拖混色、色環滑桿或在照片上拖時，範圍疊層不蓋照片；選色帶（不是拖動）才亮起。
+    func testAreaOverlayOnlyWhenNotDragging() {
+        let s = session()
+        s.step = .look
+        s.tool = .mixer
+        s.editingChanged(true)
+        s.pulseArea()
+        XCTAssertEqual(s.overlayKind, .none, "拖動中不疊範圍")
+        s.editingChanged(false)
+        s.pulseArea()
+        XCTAssertNotEqual(s.overlayKind, .none, "放開後選色帶仍要亮起")
+    }
+
+    /// 開始拖動時，先前還亮著的範圍疊層立刻收掉。
+    func testStartingDragHidesAreaOverlay() {
+        let s = session()
+        s.step = .look
+        s.tool = .mixer
+        s.pulseArea(hold: .seconds(5))
+        XCTAssertNotEqual(s.overlayKind, .none)
+        s.editingChanged(true)
+        XCTAssertEqual(s.overlayKind, .none)
+        s.editingChanged(false)
+    }
+
+    /// 過曝比例：純白、純黑算，中間灰不算。
+    func testClippedFractionCountsOnlyPureWhiteAndBlack() throws {
+        let w = 10, h = 2
+        var px = [UInt8](repeating: 128, count: w * h * 4)
+        for x in 0..<3 { for c in 0..<3 { px[x * 4 + c] = 255 } }          // 第一列前 3 格純白
+        for x in 0..<2 { for c in 0..<3 { px[(w + x) * 4 + c] = 0 } }      // 第二列前 2 格純黑
+        for i in 0..<(w * h) { px[i * 4 + 3] = 255 }
+        let cg = try XCTUnwrap(CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                         space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        XCTAssertEqual(ClippingMeter.fraction(cg), 0.25, accuracy: 0.001)
+    }
+
+    /// 放開後只在這次拖動「多出」明顯過曝／死黑時才提示；原本就有的太陽、黑輪胎不提示。
+    func testReleaseWarnsOnlyWhenClippingGrew() {
+        XCTAssertFalse(ClippingMeter.grewEnough(before: 0.05, after: 0.051))
+        XCTAssertTrue(ClippingMeter.grewEnough(before: 0.05, after: 0.06))
+        XCTAssertFalse(ClippingMeter.grewEnough(before: 0.05, after: 0.01))
+    }
+
+    /// 每個工具參數都有一行說明，而且夠短（一行放得下）。
+    func testEveryParameterHasShortHelp() {
+        let names = ["曝光", "對比", "亮部", "陰影", "白點", "黑點", "色溫", "色調", "鮮豔度", "飽和度",
+                     "顆粒", "暗角", "清晰度", "去霧", "角度", "羽化", "大小", "平衡"]
+        for n in names { XCTAssertNotNil(HelpText.param[n], n) }
+        let all = Array(HelpText.param.values) + Array(HelpText.mixer.values) + Array(HelpText.knob.values)
+            + Array(HelpText.correction.values) + Array(HelpText.mask.values)
+            + [HelpText.wheel, HelpText.wheelLuminance, HelpText.curves]
+        for t in all { XCTAssertLessThanOrEqual(t.count, 20, t) }
+        XCTAssertEqual(HelpText.mask.count, 5)
+    }
 }

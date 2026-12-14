@@ -33,6 +33,7 @@ struct MixerPanel: View {
 
     private func slider(_ field: WritableKeyPath<BandAdjustment, Double>, _ title: String, gradient: [Color]) -> some View {
         let full = path.appending(path: field)
-        return ToolSlider(session: session, path: full, name: title, title: "\(band.title)\(title)", gradient: gradient, pulse: true)
+        return ToolSlider(session: session, path: full, name: title, title: "\(band.title)\(title)", gradient: gradient, pulse: true,
+                          help: HelpText.mixer[title])
     }
 }

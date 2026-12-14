@@ -25,7 +25,9 @@ struct WheelsPanel: View {
                 .frame(height: 220)
                 .padding(.horizontal, 24)
                 .onChange(of: session.activeLook[keyPath: path].hue) { _, _ in session.pulseArea() }
-            ToolSlider(session: session, path: path.appending(path: \.luminance), name: "明度", icon: "sun.max", pulse: true)
+            HelpCaption(text: HelpText.wheel)
+            ToolSlider(session: session, path: path.appending(path: \.luminance), name: "明度", icon: "sun.max", pulse: true,
+                       help: HelpText.wheelLuminance)
             ToolSlider(session: session, path: \.grading.balance, name: "平衡", icon: "scale.3d", pulse: true)
         }
         .accessibilityIdentifier("panel.wheels")

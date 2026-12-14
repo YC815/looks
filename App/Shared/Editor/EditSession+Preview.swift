@@ -123,6 +123,10 @@ extension EditSession {
         if preview.noLook !== noLook { preview.noLook = noLook }
         let overlay = overlayKind == .none ? nil : r.overlay
         if preview.overlay !== overlay { preview.overlay = overlay }
+        if clipCheckPending, !r.draft, r.image != nil {
+            clipCheckPending = false
+            checkClippingAfterDrag()
+        }
         meter.record(build: r.buildMillis, cg: r.cgMillis, total: r.millis)
         if PerfLog.verbose {
             PerfLog.write(String(format: "frame: %.0f ms draft=%@ overlay=%@ original=%@", r.millis,
@@ -275,14 +279,39 @@ extension EditSession {
     }
 
     // MARK: 警示與範圍疊層
+    //
+    // 拖動中照片上什麼都不疊：使用者要邊拉邊看結果。
+    // 過曝／死黑：放開後，這次拖動多出明顯的純白或純黑才閃一下。
+    // 色帶、亮度區間、遮罩範圍：選的時候（點，不是拖）才亮起。
 
-    /// 改動時短暫顯示過曝與死黑。
-    func pulseClipping() {
+    /// 拖動開始：記下過曝比例，收掉還亮著的疊層。
+    func dragBegan() {
+        clipCheckPending = false
+        clipBefore = step == .look ? preview.image.map(ClippingMeter.fraction) : nil
+        clipTask?.cancel()
+        areaTask?.cancel()
+        guard preview.clippingVisible || preview.areaVisible else { return }
+        preview.clippingVisible = false
+        preview.areaVisible = false
+        preview.overlay = nil
+    }
+
+    /// 放開後比對拖動前後的過曝比例。
+    func checkClippingAfterDrag() {
+        defer { clipBefore = nil }
+        guard step == .look, let before = clipBefore, let image = preview.image,
+              ClippingMeter.grewEnough(before: before, after: ClippingMeter.fraction(image)) else { return }
+        pulseClipping()
+    }
+
+    /// 短暫顯示過曝（紅）與死黑（藍）。
+    func pulseClipping(hold: Duration = .milliseconds(1200)) {
         guard step == .look else { return }
         preview.clippingVisible = true
+        scheduleRender()
         clipTask?.cancel()
         clipTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(700))
+            try? await Task.sleep(for: hold)
             guard !Task.isCancelled else { return }
             guard let self else { return }
             self.preview.clippingVisible = false
@@ -291,8 +320,9 @@ extension EditSession {
         }
     }
 
-    /// 混色、色環、遮罩：受影響的區域亮起，放開後 0.8 秒恢復。
+    /// 混色、色環、遮罩：受影響的區域亮起，時間到恢復。拖動中不亮。
     func pulseArea(hold: Duration = .milliseconds(800)) {
+        guard !interacting else { return }
         preview.areaVisible = true
         scheduleRender()
         areaTask?.cancel()

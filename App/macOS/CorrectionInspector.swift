@@ -104,24 +104,24 @@ struct CorrectionInspector: View {
         case .whiteBalance:
             LooksSlider(value: session.bindCorrection(\.whiteBalance.value.temperature, scale: 200, id: id, key: "temp"),
                         label: .icon("thermometer.medium"), title: "色溫", suggested: auto.whiteBalance.value.temperature * 200,
-                        gradient: Tokens.Palette.temperature, onEditingChanged: session.editingChanged)
+                        gradient: Tokens.Palette.temperature, help: HelpText.correction["色溫"], onEditingChanged: session.editingChanged)
             LooksSlider(value: session.bindCorrection(\.whiteBalance.value.tint, scale: 250, id: id, key: "tint"),
                         label: .icon("drop.halffull"), title: "色調", suggested: auto.whiteBalance.value.tint * 250,
-                        gradient: Tokens.Palette.tint, onEditingChanged: session.editingChanged)
+                        gradient: Tokens.Palette.tint, help: HelpText.correction["色調"], onEditingChanged: session.editingChanged)
         case .exposure:
             LooksSlider(value: session.bindCorrection(\.exposure.value, scale: 100, id: id, key: "ev"),
                         range: -300...300, label: .name("曝光"), title: "曝光", suggested: auto.exposure.value * 100,
-                        format: { String(format: "%+.2f", $0 / 100) }, onEditingChanged: session.editingChanged)
+                        format: { String(format: "%+.2f", $0 / 100) }, help: HelpText.correction["曝光"], onEditingChanged: session.editingChanged)
             LooksSlider(value: session.bindCorrection(\.blackPoint.value, scale: 1000, id: id, key: "black"),
                         range: -20...100, label: .name("黑點"), title: "黑點", suggested: auto.blackPoint.value * 1000,
-                        onEditingChanged: session.editingChanged)
+                        help: HelpText.correction["黑點"], onEditingChanged: session.editingChanged)
             LooksSlider(value: session.bindCorrection(\.whitePoint.value, scale: 500, id: id, key: "white"),
                         range: -20...100, label: .name("白點"), title: "白點", suggested: auto.whitePoint.value * 500,
-                        onEditingChanged: session.editingChanged)
+                        help: HelpText.correction["白點"], onEditingChanged: session.editingChanged)
         case .rescue:
             LooksSlider(value: session.bindCorrection(\.foregroundRescue.value, scale: 100, id: id, key: "rescue"),
                         range: 0...100, label: .name("強度"), title: "救前景強度", suggested: auto.foregroundRescue.value * 100,
-                        onEditingChanged: session.editingChanged)
+                        help: HelpText.correction["強度"], onEditingChanged: session.editingChanged)
         }
     }
 }

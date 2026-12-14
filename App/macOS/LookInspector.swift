@@ -19,8 +19,11 @@ struct LookInspector: View {
                 knobs
             }
             .padding(.horizontal, 14).padding(.top, 14)
-            LooksToolBar(selection: $s.tool, modified: session.modifiedTools)
-                .padding(.horizontal, 10).padding(.vertical, 8)
+            HStack(spacing: 2) {
+                LooksToolBar(selection: $s.tool, modified: session.modifiedTools)
+                HelpToggle()
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
             ScrollView {
                 panel.padding(.horizontal, 14).padding(.bottom, 14)
             }
@@ -203,11 +206,11 @@ struct LookInspector: View {
     private var knobs: some View {
         VStack(spacing: 0) {
             LooksSlider(value: session.knobBinding(.strength), range: 0...100, label: .icon("dial.low"), title: "強度",
-                        format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: session.editingChanged)
+                        format: { "\(Int($0))%" }, resetTo: 100, help: HelpText.knob["強度"], onEditingChanged: session.editingChanged)
             LooksSlider(value: session.knobBinding(.warmth), label: .icon("thermometer.medium"), title: "冷暖",
-                        gradient: Tokens.Palette.temperature, onEditingChanged: session.editingChanged)
+                        gradient: Tokens.Palette.temperature, help: HelpText.knob["冷暖"], onEditingChanged: session.editingChanged)
             LooksSlider(value: session.knobBinding(.brightness), label: .icon("circle.lefthalf.filled"), title: "明暗",
-                        onEditingChanged: session.editingChanged)
+                        help: HelpText.knob["明暗"], onEditingChanged: session.editingChanged)
         }
         .disabled(!session.knobsEnabled)
         .opacity(session.knobsEnabled ? 1 : 0.4)
