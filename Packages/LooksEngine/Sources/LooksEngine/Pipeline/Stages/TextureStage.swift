@@ -26,19 +26,28 @@ enum TextureStage {
     // MARK: 清晰度
 
     /// 編碼空間的 unsharp：引導濾波的大半徑底圖當基底，邊緣處細節趨近 0，所以沒有光暈。
+    private struct ClarityField {
+        var base: [Float]
+        var width: Int
+        var height: Int
+    }
+
     static func clarity(_ image: CIImage, amount: Float, ctx: StageContext) -> CIImage {
-        let low = ctx.sample(image)
-        let w = low.width, h = low.height
-        let base = ctx.cached("clarbase") {
+        let field = ctx.upstreamField("clarbase") { () -> ClarityField in
+            let low = ctx.sample(image)
+            let w = low.width, h = low.height
             let luma = low.pixels.map { px -> Float in
                 let e = PipelineColor.encode(RGB(px.x, px.y, px.z))
                 return simd_dot(e, lumaWeights)
             }
-            return Filters.guided(guide: luma, src: luma, w, h, radius: max(8, max(w, h) / 12), eps: 0.02)
+            let base = Filters.guided(guide: luma, src: luma, w, h, radius: max(8, max(w, h) / 12), eps: 0.02)
+            return ClarityField(base: base, width: w, height: h)
         }
+        let w = field.width, h = field.height, base = field.base
+        let extent = image.extent
         let k = amount * 0.8
         let negBase = LowRes.image(width: w, height: h, pixels: base.map { SIMD4(-k * $0, -k * $0, -k * $0, 0) },
-                                   extent: low.extent)
+                                   extent: extent)
         let c = lumaWeights * k
         let boosted = toEncoded(image).applyingFilter("CIColorMatrix", parameters: [
             "inputRVector": CIVector(x: CGFloat(1 + c.x), y: CGFloat(c.y), z: CGFloat(c.z), w: 0),
@@ -57,30 +66,37 @@ enum TextureStage {
         var airlight: RGB
         var dark: [Float]
         var luma: [Float]
+        var width: Int
+        var height: Int
     }
 
     static func dehaze(_ image: CIImage, amount d: Float, ctx: StageContext) -> CIImage {
         guard d > 0 else { return addHaze(image, amount: -d) }
-        let low = ctx.sample(image)
-        let w = low.width, h = low.height
-        let field = ctx.cached("hazefield") { () -> HazeField in
+        let field = ctx.upstreamField("hazefield") { () -> HazeField in
+            let low = ctx.sample(image)
+            let w = low.width, h = low.height
             let airlight = estimateAirlight(low)
             let ratio = low.pixels.map { px in min(px.x / airlight.x, px.y / airlight.y, px.z / airlight.z) }
             let dark = Filters.minimum(ratio, w, h, max(2, max(w, h) / 128))
             let luma = low.pixels.map { simd_dot(PipelineColor.encode(RGB($0.x, $0.y, $0.z)), lumaWeights) }
-            return HazeField(airlight: airlight, dark: dark, luma: luma)
+            return HazeField(airlight: airlight, dark: dark, luma: luma, width: w, height: h)
         }
+        let w = field.width, h = field.height
+        let extent = image.extent
         let airlight = field.airlight, dark = field.dark, luma = field.luma
         let omega = 0.6 * d
-        let rough = dark.map { 1 - omega * min(max($0, 0), 1) }
-        let t = Filters.guided(guide: luma, src: rough, w, h, radius: max(4, max(w, h) / 20), eps: 0.001)
-            .map { min(max($0, 0.5), 1) }
+        // 透射率圖：只取決於上游欄位與去霧量。拖動其他參數時（草稿渲染）沿用上一次完整品質的結果。
+        let t = ctx.upstreamField("hazet\(d)") { () -> [Float] in
+            let rough = dark.map { 1 - omega * min(max($0, 0), 1) }
+            return Filters.guided(guide: luma, src: rough, w, h, radius: max(4, max(w, h) / 20), eps: 0.001)
+                .map { min(max($0, 0.5), 1) }
+        }
         let gain = LowRes.image(width: w, height: h, pixels: t.map { SIMD4(1 / $0, 1 / $0, 1 / $0, 1) },
-                                extent: low.extent)
+                                extent: extent)
         let offset = LowRes.image(width: w, height: h, pixels: t.map {
             let k = 1 - 1 / $0
             return SIMD4(airlight.x * k, airlight.y * k, airlight.z * k, 0)
-        }, extent: low.extent)
+        }, extent: extent)
         return image.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: gain])
             .applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: offset])
     }

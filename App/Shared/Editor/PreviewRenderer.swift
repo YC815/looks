@@ -19,6 +19,11 @@ struct RenderRequest: @unchecked Sendable {
     var wantOriginal: Bool
     var wantNoLook: Bool
     var overlay: OverlayKind
+    /// 拖動中：用 `.draft` 品質（查色表 25 格、低頻欄位長邊 256、疊層縮小）。放開後會補一張完整品質。
+    var draft = false
+    var cache: RenderCache?
+    /// 受影響區域疊層用的快取（輸入是縮小到 400 的另一張圖，不能和 `cache` 混用）。
+    var overlayCache: RenderCache?
 }
 
 struct RenderResult: @unchecked Sendable {
@@ -28,12 +33,69 @@ struct RenderResult: @unchecked Sendable {
     var noLook: CGImage?
     var overlay: CGImage?
     var millis: Double
+    var buildMillis = 0.0
+    var cgMillis = 0.0
+    var draft = false
 }
 
+/// 預覽渲染的信箱：只留最新一個請求、只留最新一個結果。背景執行緒直接取放，不必每幀等主執行緒。
+final class RenderMailbox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: RenderRequest?
+    private var running = false
+    private var latest: RenderResult?
+    private var drainScheduled = false
+
+    var isBusy: Bool { lock.withLock { running || pending != nil } }
+
+    /// 放入最新請求（蓋掉還沒開始的舊請求）。回傳 true 表示呼叫端要啟動工作執行緒。
+    func submit(_ r: RenderRequest) -> Bool {
+        lock.withLock {
+            pending = r
+            if running { return false }
+            running = true
+            return true
+        }
+    }
+
+    func take() -> RenderRequest? {
+        lock.withLock {
+            if let r = pending { pending = nil; return r }
+            running = false
+            return nil
+        }
+    }
+
+    /// 放入結果；主執行緒還沒取走的舊結果被蓋掉（舊結果裡的原圖、無 Look 圖併入）。回傳 true 表示要排一次主執行緒取件。
+    func publish(_ r: RenderResult) -> Bool {
+        lock.withLock {
+            var merged = r
+            if let old = latest, old.photoID == r.photoID {
+                merged.original = r.original ?? old.original
+                merged.noLook = r.noLook ?? old.noLook
+            }
+            latest = merged
+            if drainScheduled { return false }
+            drainScheduled = true
+            return true
+        }
+    }
+
+    func drain() -> RenderResult? {
+        lock.withLock {
+            drainScheduled = false
+            defer { latest = nil }
+            return latest
+        }
+    }
+}
+
+/// 縮圖工作。照片的縮圖來源圖在工作執行緒才從快取（或原檔）取，所以工作本身不帶圖。
 struct WallJob: @unchecked Sendable {
     enum Key: Hashable, Sendable { case photo(UUID), look(UUID) }
     var key: Key
-    var input: CIImage
+    var input: CIImage?
+    var source: (id: UUID, url: URL)?
     var masks: MaskSet
     var params: RenderParams
     var edge: CGFloat
@@ -44,12 +106,10 @@ enum PreviewRenderer {
     static func run(_ r: RenderRequest) -> RenderResult {
         let start = Date()
         let engine = RenderEngine.shared
-        let out = engine.image(r.proxy, r.params, masks: r.masks, quality: .full)
+        let out = engine.image(r.proxy, r.params, masks: r.masks, quality: r.draft ? .draft : .full, cache: r.cache)
         let built = Date()
         let image = engine.cgImage(out)
-        if perfLog {
-            FileHandle.standardError.write(Data(String(format: "  build %.0f ms, cg %.0f ms\n", built.timeIntervalSince(start) * 1000, Date().timeIntervalSince(built) * 1000).utf8))
-        }
+        let converted = Date()
         var result = RenderResult(photoID: r.photoID, image: image, millis: 0)
         if r.wantOriginal { result.original = engine.cgImage(r.proxy) }
         if r.wantNoLook {
@@ -59,6 +119,9 @@ enum PreviewRenderer {
         }
         result.overlay = overlay(r, output: out)
         result.millis = Date().timeIntervalSince(start) * 1000
+        result.buildMillis = built.timeIntervalSince(start) * 1000
+        result.cgMillis = converted.timeIntervalSince(built) * 1000
+        result.draft = r.draft
         return result
     }
 
@@ -68,11 +131,13 @@ enum PreviewRenderer {
         case .none:
             return nil
         case .clipping:
-            return engine.cgImage(PipelineAnalysis.clippingOverlay(of: RenderEngine.scaled(output, longEdge: 800)))
+            // 拖動中疊層只是警示，縮小算；放開補回時用完整尺寸。
+            let edge: CGFloat = r.draft ? 480 : 800
+            return engine.cgImage(PipelineAnalysis.clippingOverlay(of: RenderEngine.scaled(output, longEdge: edge)))
         case .band, .zone, .mask:
             let base = RenderEngine.scaled(r.proxy, longEdge: 400)
             let corrected = engine.image(base, RenderParams(correction: r.params.correction, look: .neutral),
-                                         masks: r.masks, quality: .small)
+                                         masks: r.masks, quality: .small, cache: r.overlayCache ?? RenderCache(capacity: 4))
             return areaOverlay(r.overlay, base: corrected, masks: r.masks)
         }
     }
@@ -98,8 +163,11 @@ enum PreviewRenderer {
     /// 縮圖牆與 Look 列用。
     static func thumbnail(_ job: WallJob) -> CGImage? {
         let engine = RenderEngine.shared
-        let input = RenderEngine.scaled(job.input, longEdge: job.edge)
-        return engine.cgImage(engine.image(input, job.params, masks: job.masks, quality: .small))
+        guard let source = job.input ?? job.source.flatMap({ ImageCache.shared.small(id: $0.id, url: $0.url) }) else { return nil }
+        let input = RenderEngine.scaled(source, longEdge: job.edge)
+        // 欄位小、用完即丟的快取：只為了讓查色表走全域共用快取（同一組參數只烘一次）。
+        return engine.cgImage(engine.image(input, job.params, masks: job.masks, quality: .small,
+                                           cache: RenderCache(capacity: 4)))
     }
 
     /// 色環與曲線的輔助資料：不含曲線／色環的畫面統計。

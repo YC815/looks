@@ -8,8 +8,11 @@ public struct Renderer: Sendable {
     public var lutSize: Int
     /// 低頻欄位（引導濾波、統計）的取樣長邊。預設 512；拖動中的預覽可降低。
     public var fieldEdge: Int
+    /// 草稿渲染：質感階段的上游欄位沿用快取裡最近一次完整品質的結果（見 `StageContext.upstreamField`）。
+    public var reuseExactFields: Bool
 
-    public init(lutSize: Int = 33, fieldEdge: Int = 512) {
+    public init(lutSize: Int = 33, fieldEdge: Int = 512, reuseExactFields: Bool = false) {
+        self.reuseExactFields = reuseExactFields
         self.lutSize = min(max(lutSize, 2), 128)
         self.fieldEdge = min(max(fieldEdge, 64), 1024)
     }
@@ -31,7 +34,7 @@ public struct Renderer: Sendable {
                        masks: MaskSet = .none, cache: RenderCache? = nil) -> CIImage {
         let plan = RenderPlan(correction: correction, look: look, application: application, delta: delta)
         var image = input
-        var ctx = StageContext(lutSize: lutSize, fieldEdge: fieldEdge, cache: cache)
+        var ctx = StageContext(lutSize: lutSize, fieldEdge: fieldEdge, cache: cache, reuseExactFields: reuseExactFields)
         for step in plan.steps {
             PerfProbe.measure(step.label) {
             switch step {

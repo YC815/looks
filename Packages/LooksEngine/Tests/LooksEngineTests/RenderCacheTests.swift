@@ -79,3 +79,39 @@ private func maxDiff(_ a: CIImage, _ b: CIImage) -> Int {
     let mean = Double(zip(a, b).map { abs(Int($0) - Int($1)) }.reduce(0, +)) / Double(a.count)
     #expect(mean < 2)
 }
+
+@Test func draftRenderReusesTheLastExactTextureFields() {
+    let image = gradientImage(160)
+    var look = richLook()
+    let cache = RenderCache()
+    let exact = Renderer(lutSize: 33)
+    let draft = Renderer(lutSize: 25, fieldEdge: 96, reuseExactFields: true)
+    _ = exact.render(image, correction: .neutral, look: look, application: LookApplication(), delta: nil, cache: cache)
+    look.basic.contrast = 0.45   // 拖動中：上游改了
+    let before = cache.stats
+    let frame = draft.render(image, correction: .neutral, look: look, application: LookApplication(), delta: nil, cache: cache)
+    // 質感欄位沿用：清晰度、去霧不再取樣與重算。只有亮部／陰影在草稿欄位尺寸算一次（取樣、底圖共 2 筆未命中）。
+    #expect(cache.stats.misses - before.misses <= 2)
+    let truth = exact.render(image, correction: .neutral, look: look, application: LookApplication(), delta: nil)
+    let a = bitmap(frame).bytes, b = bitmap(truth).bytes
+    let mean = Double(zip(a, b).map { abs(Int($0) - Int($1)) }.reduce(0, +)) / Double(a.count)
+    #expect(mean < 3)
+}
+
+/// 回歸：快取裡存「沒有」（救前景判定不成立時是 nil）不能和「沒有這一筆」混淆，否則有遮罩的逆光照片第一次渲染就少了救前景。
+@Test func cachedRenderWithRescueEqualsUncached() {
+    let scene = backlitScene()
+    var correction = Correction.neutral
+    correction.foregroundRescue = CorrectionStep(1.0)
+    let masks = MaskSet(subject: scene.subject, sky: scene.sky)
+    let look = richLook()
+    let renderer = Renderer()
+    let plain = renderer.render(scene.image, correction: correction, look: look, application: LookApplication(),
+                                delta: nil, masks: masks)
+    let cache = RenderCache()
+    for _ in 0..<2 {
+        let cached = renderer.render(scene.image, correction: correction, look: look, application: LookApplication(),
+                                     delta: nil, masks: masks, cache: cache)
+        #expect(maxDiff(cached, plain) == 0)
+    }
+}

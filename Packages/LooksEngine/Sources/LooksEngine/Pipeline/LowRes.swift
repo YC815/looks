@@ -24,10 +24,7 @@ struct LowRes: Sendable {
         let w = max(1, Int((e.width * scale).rounded()))
         let h = max(1, Int((e.height * scale).rounded()))
         var scaled = image.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
-        if scale < 1 && maxEdge < 400 {
-            // 拖動中的小欄位：欄位本來就是低頻，用便宜的縮法（雙線性）取代 Lanczos。
-            scaled = scaled.transformed(by: CGAffineTransform(scaleX: Double(w) / e.width, y: Double(h) / e.height))
-        } else if scale < 1 {
+        if scale < 1 {
             scaled = scaled.applyingFilter("CILanczosScaleTransform", parameters: [
                 kCIInputScaleKey: Double(h) / e.height,
                 kCIInputAspectRatioKey: (Double(w) / e.width) / (Double(h) / e.height),

@@ -65,15 +65,17 @@ public enum PipelineAnalysis {
 
     // MARK: 權重圖（灰階，線性值 = 權重）
 
-    private static func weightImage(_ image: CIImage, _ weight: @escaping @Sendable (RGB) -> Float) -> CIImage {
+    /// 權重只取決於色彩，不取決於照片：查色表以 `name` 為鍵全域共用，拖動其他參數時不必重烘。
+    private static func weightImage(_ image: CIImage, name: String,
+                                    _ weight: @escaping @Sendable (RGB) -> Float) -> CIImage {
         let f: PixelFunc = { c in RGB(repeating: weight(c)) }
-        return ColorCubeBaker.apply(image, size: 48, f)
+        return ColorCubeBaker.apply(image, size: 48, name: "weight|\(name)", ctx: StageContext(lutSize: 48, fieldEdge: 0, cache: RenderCache.cubes), f)
     }
 
     /// 某色帶的權重（含低彩度抑制）。
     public static func weightMap(band: PipelineBand, in image: CIImage) -> CIImage {
         let i = band.rawValue
-        return weightImage(image) { c in
+        return weightImage(image, name: "band\(i)") { c in
             let lch = PipelineColor.toOklch(c)
             return PixelOps.bandWeights(hue: lch.z)[i] * PixelOps.neutralGuard(chroma: lch.y, lightness: lch.x)
         }
@@ -82,7 +84,7 @@ public enum PipelineAnalysis {
     /// 某亮度區間的權重。
     public static func weightMap(zone: PipelineZone, balance: Double = 0, in image: CIImage) -> CIImage {
         let b = Float(min(max(balance, -1), 1))
-        return weightImage(image) { c in
+        return weightImage(image, name: "zone\(zone.rawValue),\(b)") { c in
             PixelOps.zoneWeights(l: PipelineColor.toOklab(c).x, balance: b)[zone.rawValue]
         }
     }

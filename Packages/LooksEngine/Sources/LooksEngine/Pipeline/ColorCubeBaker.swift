@@ -36,12 +36,12 @@ enum ColorCubeBaker {
         return buffer.data
     }
 
-    /// `ctx.cache` 有值時，同一個 `name` + 上游簽章 + 尺寸的查色表只烘一次。
+    /// `ctx.cache` 有值時（開啟快取），同一個 `name`（運算參數簽章）+ 尺寸的查色表在全域共用快取裡只烘一次。
     static func apply(_ image: CIImage, size: Int, name: String? = nil, ctx: StageContext? = nil, _ f: PixelFunc) -> CIImage {
         func make() -> Data { bake(size: size, f).withUnsafeBufferPointer { Data(buffer: $0) } }
         let data: Data
-        if let name, let cache = ctx?.cache {
-            data = cache.fetch("cube\(size)|\(name)") { make() }
+        if let name, ctx?.cache != nil {
+            data = RenderCache.cubes.fetch("cube\(size)|\(name)") { make() }
         } else {
             data = make()
         }

@@ -1,5 +1,4 @@
 import Foundation
-let perfLog = ProcessInfo.processInfo.arguments.contains("-perf")
 import CoreImage
 import Foundation
 import LooksEngine
@@ -32,30 +31,87 @@ extension EditSession {
 
     // MARK: 主圖
 
-    func scheduleRender() {
+    /// 這張照片專用的階段快取。只留最近用過的兩張（快取裡有低頻欄位，一份可達數十 MB）。
+    func renderCache(for id: UUID) -> (main: RenderCache, overlay: RenderCache) {
+        if let i = renderCaches.firstIndex(where: { $0.id == id }) {
+            let hit = renderCaches.remove(at: i)
+            renderCaches.append(hit)
+            return (hit.cache, hit.overlay)
+        }
+        let made = (id: id, cache: RenderCache(capacity: 20), overlay: RenderCache(capacity: 8))
+        renderCaches.append(made)
+        if renderCaches.count > 2 { renderCaches.removeFirst() }
+        return (made.cache, made.overlay)
+    }
+
+    /// `exact` 為 true 時一定出完整品質（放開手後補回）。
+    func scheduleRender(exact: Bool = false) {
         scheduleWall()
         scheduleAux()
-        guard let e = current, let proxy = e.proxy else { return }
+        guard let e = current else { return }
+        guard let proxy = e.proxy else { loadProxy(of: e); return }
+        let draft = interacting && !exact
+        lastRequestWasDraft = draft
+        let alreadyHaveOriginal = preview.originalPhotoID == e.id && preview.original != nil
+        let caches = renderCache(for: e.id)
         let req = RenderRequest(
             photoID: e.id, proxy: proxy, masks: e.analysis?.masks ?? .none, params: params(for: e.id),
-            wantOriginal: step == .correction || holdMode == .original,
+            wantOriginal: (step == .correction || holdMode == .original) && !alreadyHaveOriginal,
             wantNoLook: holdMode == .noLook,
-            overlay: overlayKind)
-        renderPending = req
-        guard !renderRunning else { return }
-        renderRunning = true
+            overlay: overlayKind, draft: draft, cache: caches.main, overlayCache: caches.overlay)
+        if draft { scheduleSettle() }
+        guard renderMailbox.submit(req) else { return }
+        let mailbox = renderMailbox
         renderTask = Task.detached(priority: .userInitiated) { [weak self] in
-            while let req = await self?.takeRender() {
-                let result = PreviewRenderer.run(req)
-                await self?.finishRender(result)
+            // 每幀一個自動釋放池：長迴圈不排空的話，每幀的 CIImage、查色表資料會一直堆到整個迴圈結束。
+            while let req = mailbox.take() {
+                let result = autoreleasepool { PreviewRenderer.run(req) }
+                // 不等主執行緒：結果放進信箱，排一次取件就繼續算下一幀。
+                if mailbox.publish(result) { Task { @MainActor in self?.drainRenderResult() } }
             }
         }
     }
 
-    func takeRender() -> RenderRequest? {
-        if let r = renderPending { renderPending = nil; return r }
-        renderRunning = false
-        return nil
+    private func drainRenderResult() {
+        if let r = renderMailbox.drain() { finishRender(r) }
+    }
+
+    /// 拖動中最後一幀是草稿品質：停手 0.3 秒（控制項沒通報結束時的保險）就補完整品質。
+    private func scheduleSettle() {
+        settleTask?.cancel()
+        settleTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, let self, self.lastRequestWasDraft else { return }
+            self.scheduleRender(exact: true)
+        }
+    }
+
+    /// 預覽圖不在快取裡（照片多時只保留目前附近的幾張）：背景解碼，好了再渲染。
+    private func loadProxy(of e: PhotoEntry) {
+        let id = e.id, url = e.url
+        guard e.status == .ready, proxyLoading.insert(id).inserted else { return }
+        Task.detached(priority: .userInitiated) { [weak self] in
+            _ = ImageCache.shared.proxy(id: id, url: url)
+            await self?.proxyLoaded(id)
+        }
+    }
+
+    private func proxyLoaded(_ id: UUID) {
+        proxyLoading.remove(id)
+        if currentID == id { scheduleRender() }
+    }
+
+    /// 目前這張前後各三張的預覽圖先解碼，連按方向鍵時不必等。
+    func prefetchNeighbors() {
+        let list = orderedPhotos
+        guard let i = list.firstIndex(where: { $0.id == currentID }) else { return }
+        let window: ArraySlice<PhotoEntry> = list[max(0, i - 3)...min(list.count - 1, i + 3)]
+        var work: [(UUID, URL)] = []
+        for e in window where e.status == .ready && e.proxy == nil { work.append((e.id, e.url)) }
+        guard !work.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            for (id, url) in work { _ = ImageCache.shared.proxy(id: id, url: url) }
+        }
     }
 
     func finishRender(_ r: RenderResult) {
@@ -63,40 +119,94 @@ extension EditSession {
         preview.photoID = r.photoID
         if let image = r.image { preview.image = image }
         if let original = r.original { preview.original = original; preview.originalPhotoID = r.photoID }
-        preview.noLook = holdMode == .noLook ? r.noLook : nil
-        preview.overlay = r.overlay
-        preview.millis = r.millis
-        if perfLog { FileHandle.standardError.write(Data(String(format: "render %.0f ms\n", r.millis).utf8)) }
+        let noLook = holdMode == .noLook ? r.noLook : nil
+        if preview.noLook !== noLook { preview.noLook = noLook }
+        let overlay = overlayKind == .none ? nil : r.overlay
+        if preview.overlay !== overlay { preview.overlay = overlay }
+        meter.record(build: r.buildMillis, cg: r.cgMillis, total: r.millis)
+        if PerfLog.verbose {
+            PerfLog.write(String(format: "frame: %.0f ms draft=%@ overlay=%@ original=%@", r.millis,
+                                 "\(r.draft)", "\(r.overlay != nil)", "\(r.original != nil)"))
+        }
+        renderedFrames += 1
     }
 
     // MARK: 縮圖（左欄、縮圖牆、Look 列）
 
+    /// 單張編輯：停手 250 毫秒才重畫縮圖；縮圖牆：拖動中每 150 毫秒最多一次，不等到放開。
     func scheduleWall() {
-        let single = !showWall
-        let delay: Duration = single ? .milliseconds(250) : .zero
+        let wallDrag = showWall && interacting
+        let now = ContinuousClock.now
+        var delay: Duration = showWall ? .zero : .milliseconds(250)
+        if wallDrag {
+            let due = lastWallRun + .milliseconds(150)
+            delay = due > now ? due - now : .zero
+            guard wallThrottleTask == nil else { return }
+            wallThrottleTask = Task { [weak self] in
+                if delay > .zero { try? await Task.sleep(for: delay) }
+                guard let self else { return }
+                self.wallThrottleTask = nil
+                self.lastWallRun = ContinuousClock.now
+                self.enqueueThumbs()
+            }
+            return
+        }
         auxTask?.cancel()
         auxTask = Task { [weak self] in
-            if single { try? await Task.sleep(for: delay) }
+            if delay > .zero { try? await Task.sleep(for: delay) }
             guard !Task.isCancelled else { return }
             self?.enqueueThumbs()
         }
     }
 
+    /// 已有縮圖的照片（最近被畫面讀過的先）重畫；拖動中只畫最近讀過的 24 張，其餘等放開。
     private func enqueueThumbs() {
-        var jobs: [WallJob] = []
-        let order = [currentID].compactMap { entry($0) } + photos.filter { $0.id != currentID }
-        for e in order where e.status == .ready {
-            guard let input = e.small else { continue }
-            jobs.append(WallJob(key: .photo(e.id), input: input, masks: e.analysis?.masks ?? .none,
-                                params: params(for: e.id), edge: showWall || step == .export ? 360 : 200))
-        }
+        var ids = preview.thumbs.loadedByRecency
+        if let c = currentID { ids.removeAll { $0 == c }; ids.insert(c, at: 0) }
+        if interacting { ids = Array(ids.prefix(24)) }
+        let edge: CGFloat = showWall || step == .export ? 360 : 200
+        var jobs = ids.compactMap { id in entry(id).flatMap { thumbJob($0, edge: edge) } }
         jobs += lookStripJobs()
-        wallQueue = jobs
+        pushWall(jobs, front: false, replacing: true)
+    }
+
+    private func thumbJob(_ e: PhotoEntry, edge: CGFloat) -> WallJob? {
+        guard e.status == .ready else { return nil }
+        return WallJob(key: .photo(e.id), input: nil, source: (e.id, e.url), masks: e.analysis?.masks ?? .none,
+                       params: params(for: e.id), edge: edge)
+    }
+
+    /// 畫面讀了還沒有圖的縮圖：排到最前面。
+    func thumbDemanded(_ id: UUID) {
+        demandedThumbs.insert(id)
+        guard demandTask == nil else { return }
+        demandTask = Task { [weak self] in
+            await Task.yield()
+            guard let self else { return }
+            self.demandTask = nil
+            let edge: CGFloat = self.showWall || self.step == .export ? 360 : 200
+            let ids = self.demandedThumbs
+            self.demandedThumbs = []
+            let jobs = ids.compactMap { id in self.entry(id).flatMap { self.thumbJob($0, edge: edge) } }
+            // 還沒分析好的留著，分析好時畫面會再讀一次。
+            self.pushWall(jobs, front: true, replacing: false)
+        }
+    }
+
+    private func pushWall(_ jobs: [WallJob], front: Bool, replacing: Bool) {
+        if replacing {
+            // 整批重畫：舊的待辦全部作廢（參數已經變了）。
+            wallQueue = jobs
+        } else {
+            let keys = Set(jobs.map(\.key))
+            wallQueue.removeAll { keys.contains($0.key) }
+            wallQueue = front ? jobs + wallQueue : wallQueue + jobs
+        }
         guard !wallRunning else { return }
         wallRunning = true
         Task.detached(priority: .utility) { [weak self] in
             while let job = await self?.takeWallJob() {
-                let image = PreviewRenderer.thumbnail(job)
+                let image = autoreleasepool { PreviewRenderer.thumbnail(job) }
                 await self?.finishWall(job.key, image)
             }
         }
@@ -124,11 +234,11 @@ extension EditSession {
         preview.lookThumbKey = key
         let masks = e.analysis?.masks ?? .none
         let base = RenderParams(correction: correction(e.id), look: .neutral)
-        var jobs = [WallJob(key: .look(PreviewState.noLookKey), input: input, masks: masks, params: base, edge: 120)]
+        var jobs = [WallJob(key: .look(PreviewState.noLookKey), input: input, source: nil, masks: masks, params: base, edge: 120)]
         for item in library.all {
             var p = base
             p.look = item.look
-            jobs.append(WallJob(key: .look(item.id), input: input, masks: masks, params: p, edge: 120))
+            jobs.append(WallJob(key: .look(item.id), input: input, source: nil, masks: masks, params: p, edge: 120))
         }
         return jobs
     }
@@ -171,8 +281,10 @@ extension EditSession {
         clipTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(700))
             guard !Task.isCancelled else { return }
-            self?.preview.clippingVisible = false
-            self?.scheduleRender()
+            guard let self else { return }
+            self.preview.clippingVisible = false
+            // 照片本身沒變，只是拿掉疊層：不必重畫。
+            if self.overlayKind == .none { self.preview.overlay = nil } else { self.scheduleRender() }
         }
     }
 

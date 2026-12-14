@@ -85,10 +85,22 @@ final class EditSession {
     /// 已存完：不再寫入「未完成」，直到使用者又改了東西。
     @ObservationIgnored var exported = false
     @ObservationIgnored var now: () -> Date = { Date() }
-    @ObservationIgnored var renderPending: RenderRequest?
-    @ObservationIgnored var renderRunning = false
+    @ObservationIgnored let renderMailbox = RenderMailbox()
     @ObservationIgnored var wallQueue: [WallJob] = []
     @ObservationIgnored var wallRunning = false
+    /// 一次拖曳進行中（控制項通報開始到結束）。拖動中預覽用草稿品質。
+    @ObservationIgnored var interacting = false
+    @ObservationIgnored var lastRequestWasDraft = false
+    @ObservationIgnored var settleTask: Task<Void, Never>?
+    @ObservationIgnored var renderCaches: [(id: UUID, cache: RenderCache, overlay: RenderCache)] = []
+    @ObservationIgnored var proxyLoading: Set<UUID> = []
+    @ObservationIgnored var demandedThumbs: Set<UUID> = []
+    @ObservationIgnored var demandTask: Task<Void, Never>?
+    @ObservationIgnored var wallThrottleTask: Task<Void, Never>?
+    @ObservationIgnored var lastWallRun = ContinuousClock.now
+    @ObservationIgnored let meter = FrameMeter()
+    /// 完成的預覽更新次數（量測用）。
+    @ObservationIgnored var renderedFrames = 0
 
     init(urls: [URL], library: LookLibrary, id: UUID = UUID(), entries: [PhotoEntry]? = nil) {
         self.id = id
@@ -98,6 +110,7 @@ final class EditSession {
         selection = currentID.map { [$0] } ?? []
         analysisTotal = photos.count
         userNavigated = false   // 上面指定 currentID 會觸發 didSet
+        preview.thumbs.onDemand = { [weak self] id in self?.thumbDemanded(id) }
     }
 
     // MARK: 查詢
@@ -231,6 +244,11 @@ final class EditSession {
     /// 控制項的拖曳開始（true）與結束（false）。一次拖曳是一個復原步驟。
     func editingChanged(_ on: Bool) {
         if on { history.beginGesture() } else { history.endCoalescing() }
+        interacting = on
+        guard !on else { return }
+        settleTask?.cancel()
+        // 拖動中畫的是草稿品質：放開後補完整品質與全部縮圖。
+        if lastRequestWasDraft { scheduleRender() } else { scheduleWall() }
     }
 
     func undo() {
@@ -246,16 +264,17 @@ final class EditSession {
     }
 
     /// 不進復原堆疊的狀態寫入（分析結果、恢復工作階段）。
-    func replaceState(_ body: (inout EditState) -> Void) {
+    /// `affecting`：這次寫入只影響某一張。不是目前這張就不必重畫主照片。
+    func replaceState(affecting id: UUID? = nil, _ body: (inout EditState) -> Void) {
         body(&state)
-        touch()
+        touch(affecting: id)
     }
 
-    func touch(interactive: Bool = false) {
+    func touch(interactive: Bool = false, affecting id: UUID? = nil) {
         revision += 1
         refreshLookModified()
-        if interactive { pulseClipping() }
-        scheduleRender()
+        if interactive && interacting { pulseClipping() }
+        if id == nil || id == currentID { scheduleRender() } else { scheduleWall() }
         scheduleSave()
     }
 
@@ -435,6 +454,7 @@ final class EditSession {
     func removePhotos(_ ids: Set<UUID>) {
         guard photos.count - ids.count >= 1 else { return }
         photos.removeAll { ids.contains($0.id) }
+        for id in ids { ImageCache.shared.remove(id) }
         replaceState { s in
             for id in ids { s.corrections[id] = nil; s.deltas[id] = nil; s.overrides[id] = nil }
             for i in s.groups.indices { s.groups[i].photoIDs.removeAll { ids.contains($0) } }
@@ -462,6 +482,7 @@ final class EditSession {
         probeX = nil
         canvasState.scale = 1
         canvasState.offset = .zero
+        prefetchNeighbors()
         scheduleRender()
         scheduleSave()
     }

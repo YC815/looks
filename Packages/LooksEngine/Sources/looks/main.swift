@@ -14,8 +14,9 @@ let usage = """
   looks hald-extract <色卡> <輸出.look>
   looks pair-fit <前圖> <後圖> <輸出.look>
   looks render <照片> <.look> <輸出.heic>
-  looks bench <照片> [--edge 1600] [--lut 33] [--frames 60] [--field 512] [--cache 1]   （預覽路徑每幀耗時）
+  looks bench <照片> [--edge 1600] [--lut 33] [--frames 60] [--field 512] [--cache 1] [--draft 0]   （預覽路徑每幀耗時）
   looks render-ref <照片> <內建 Look 序號 0–5> <輸出.png>   （全尺寸參考輸出，供改動前後逐像素比對）
+  looks draft-error <照片>   （拖動中草稿品質與完整品質的差異）
   looks --help
 """
 
@@ -83,8 +84,11 @@ case "bench":
     let frames = takeOption("--frames", from: &rest).flatMap(Int.init) ?? 60
     let field = takeOption("--field", from: &rest).flatMap(Int.init) ?? 512
     let cached = (takeOption("--cache", from: &rest) ?? "1") != "0"
+    let draft = (takeOption("--draft", from: &rest) ?? "0") == "1"
     guard rest.count == 2 else { fail("參數數量錯誤。\n" + usage) }
-    do { try Bench.run(photo: url(rest[1]), edge: edge, lutSize: lut, fieldEdge: field, frames: frames, cached: cached) } catch { fail("錯誤：\(error)") }
+    do { try Bench.run(photo: url(rest[1]), edge: edge, lutSize: lut, fieldEdge: field, frames: frames, cached: cached, draft: draft) } catch { fail("錯誤：\(error)") }
+case "draft-error":
+    run(1) { try Bench.draftError(photo: url($0[0])) }
 case "render-ref":
     run(3) { a in
         guard let i = Int(a[1]), BuiltinLooks.all.indices.contains(i) else { fail("Look 序號 0–5") }

@@ -69,12 +69,17 @@ enum Bench {
         }
     }
 
-    static func run(photo url: URL, edge: Int, lutSize: Int, fieldEdge: Int, frames: Int, cached: Bool) throws {
+    static func run(photo url: URL, edge: Int, lutSize: Int, fieldEdge: Int, frames: Int, cached: Bool, draft: Bool) throws {
         PerfProbe.isEnabled = true
         let p = try load(url, edge: edge)
         let context = Renderer.makeContext()
-        let renderer = Renderer(lutSize: lutSize, fieldEdge: fieldEdge)
+        let renderer = Renderer(lutSize: lutSize, fieldEdge: fieldEdge, reuseExactFields: draft)
         let cache: RenderCache? = cached ? RenderCache() : nil
+        if draft, let cache {
+            // 草稿模式：先出一張完整品質（App 裡拖動前一定有），草稿幀沿用它的質感欄位。
+            _ = Renderer(lutSize: 33).render(p.proxy, correction: p.analysis.correction, look: BuiltinLooks.all[0],
+                                             application: LookApplication(), delta: nil, masks: p.analysis.masks, cache: cache)
+        }
         let correction = p.analysis.correction
         let masks = p.analysis.masks
         let base = BuiltinLooks.all[0]
@@ -82,7 +87,7 @@ enum Bench {
             renderer.render(input ?? p.proxy, correction: correction, look: look,
                             application: LookApplication(), delta: nil, masks: masks, cache: cache)
         }
-        print("照片 \(url.lastPathComponent)，工作圖 \(Int(p.proxy.extent.width))×\(Int(p.proxy.extent.height))，查色表 \(lutSize)³，欄位 \(fieldEdge)，快取 \(cached ? "開" : "關")，救前景 \(correction.foregroundRescue.value > 0 ? "開" : "關")")
+        print("照片 \(url.lastPathComponent)，工作圖 \(Int(p.proxy.extent.width))×\(Int(p.proxy.extent.height))，查色表 \(lutSize)³，欄位 \(fieldEdge)，快取 \(cached ? "開" : "關")，草稿 \(draft ? "是" : "否")，救前景 \(correction.foregroundRescue.value > 0 ? "開" : "關")")
         scenario("拖滑桿（對比 0→0.6）", frames: frames, context: context) { i in
             var look = base
             look.basic.contrast = 0.6 * Double(i) / Double(frames)
@@ -133,5 +138,60 @@ enum Bench {
                                                application: LookApplication(), delta: nil, masks: p.analysis.masks)
         try ImageExporter.png(out, context: Renderer.makeContext()).write(to: output)
         print("已輸出 \(output.path)")
+    }
+
+    /// 拖動中的草稿幀（查色表 25、欄位 320、質感欄位沿用拖動前的完整品質結果）與同一組參數的完整品質幀之差，8-bit 數值。
+    /// 模擬三種拖動：對比（拖了 0.4）、曝光（拖了 0.3 EV）、清晰度（拖了 0.3）。
+    static func draftError(photo url: URL) throws {
+        let p = try load(url, edge: 1600)
+        let context = Renderer.makeContext()
+        func bytes(_ out: CIImage) -> [UInt8] {
+            let rect = out.extent.integral
+            var data = [UInt8](repeating: 0, count: Int(rect.width * rect.height) * 4)
+            context.render(out, toBitmap: &data, rowBytes: Int(rect.width) * 4, bounds: rect, format: .RGBA8,
+                           colorSpace: CGColorSpace(name: CGColorSpace.displayP3))
+            return data
+        }
+        func render(_ r: Renderer, _ look: Look, _ cache: RenderCache?) -> CIImage {
+            r.render(p.proxy, correction: p.analysis.correction, look: look, application: LookApplication(),
+                     delta: nil, masks: p.analysis.masks, cache: cache)
+        }
+        let drags: [(String, (inout Look) -> Void)] = [
+            ("對比 +0.4", { $0.basic.contrast += 0.4 }), ("曝光 +0.3", { $0.basic.exposure += 0.3 }),
+            ("清晰度 +0.3", { $0.texture.clarity += 0.3 }),
+        ]
+        if ProcessInfo.processInfo.environment["DBG_EQ"] != nil {
+            for look in BuiltinLooks.all {
+                let a = bytes(render(Renderer(lutSize: 33), look, nil))
+                let b = bytes(render(Renderer(lutSize: 33), look, RenderCache()))
+                var worst = 0
+                for i in 0..<a.count where i % 4 != 3 { worst = max(worst, abs(Int(a[i]) - Int(b[i]))) }
+                print(look.name, "cache vs nocache max diff", worst)
+            }
+            return
+        }
+        for start in BuiltinLooks.all.prefix(2) {
+            for (name, change) in drags {
+                var end = start
+                change(&end)
+                let cache = RenderCache()
+                _ = render(Renderer(lutSize: 33), start, cache)   // 拖動前的完整品質
+                let env = ProcessInfo.processInfo.environment
+                let useCache = env["DBG_NOCACHE"] == nil
+                let lut = Int(env["DBG_LUT"] ?? "17") ?? 17, field = Int(env["DBG_FIELD"] ?? "320") ?? 320
+                let primed = env["DBG_FRESH"] == nil
+                if !primed { cache.clear() }
+                let draft = bytes(render(Renderer(lutSize: lut, fieldEdge: field, reuseExactFields: env["DBG_NOREUSE"] == nil), end, useCache ? cache : nil))
+                let full = bytes(render(Renderer(lutSize: 33), end, nil))
+                var sum = 0, worst = 0, over2 = 0
+                for i in 0..<full.count where i % 4 != 3 {
+                    let d = abs(Int(full[i]) - Int(draft[i]))
+                    sum += d; worst = max(worst, d); if d > 2 { over2 += 1 }
+                }
+                let n = Double(full.count / 4 * 3)
+                print(String(format: "%@ 拖 %@：草稿與完整品質 平均差 %.3f，最大 %d，差 >2 的占 %.2f%%", start.name, name,
+                             Double(sum) / n, worst, Double(over2) / n * 100))
+            }
+        }
     }
 }

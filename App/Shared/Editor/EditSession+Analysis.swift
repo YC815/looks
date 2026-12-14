@@ -3,7 +3,10 @@ import Foundation
 import LooksEngine
 
 extension EditSession {
-    /// 逐張讀圖、分析（同時 3 張），邊算邊更新畫面；全部完成後跑批次分組。
+    /// 同時分析的張數：核心數減 3（留給畫面與渲染），至少 3、最多 6。
+    static var analysisParallelism: Int { min(max(ProcessInfo.processInfo.activeProcessorCount - 3, 3), 6) }
+
+    /// 逐張讀圖、分析，邊算邊更新畫面；全部完成後跑批次分組。
     func startAnalysis() {
         guard analysisTask == nil else { return }
         let work = photos.filter { $0.status == .pending }.map { ($0.id, $0.url) }
@@ -18,7 +21,7 @@ extension EditSession {
                     next += 1
                     group.addTask { (id, try? PhotoLoader.load(url, analyzer: analyzer)) }
                 }
-                for _ in 0..<3 { launch(&group) }
+                for _ in 0..<Self.analysisParallelism { launch(&group) }
                 var done = 0
                 for await (id, loaded) in group {
                     done += 1
@@ -33,17 +36,16 @@ extension EditSession {
 
     func applyLoaded(_ id: UUID, _ loaded: PhotoLoader.Loaded?) {
         guard let entry = entry(id) else { return }
-        guard let loaded else { entry.status = .failed; touch(); return }
-        entry.proxy = loaded.proxy
-        entry.small = loaded.small
+        guard let loaded else { entry.status = .failed; touch(affecting: id); return }
+        ImageCache.shared.store(proxy: loaded.proxy, small: loaded.small, id: id)
         entry.pixelSize = loaded.size
         entry.analysis = loaded.analysis
         entry.auto = loaded.analysis.correction
         entry.status = .ready
         if state.corrections[id] == nil {
-            replaceState { $0.corrections[id] = loaded.analysis.correction }
+            replaceState(affecting: id) { $0.corrections[id] = loaded.analysis.correction }
         } else {
-            touch()
+            touch(affecting: id)
         }
         if currentID == nil { currentID = id }
     }
@@ -53,13 +55,15 @@ extension EditSession {
         let inputs = readyPhotos.compactMap { e in e.analysis.map { BatchInput(id: e.id, analysis: $0) } }
         guard inputs.count >= 2 else { return }
         let result = BatchAnalyzer().analyze(inputs)
-        for entry in readyPhotos {
-            guard let harmonized = result.corrections[entry.id] else { continue }
-            // 只替沒被手改過的照片換成統一後的校正。
-            if state.corrections[entry.id] == entry.auto {
-                replaceState { $0.corrections[entry.id] = harmonized }
+        // 只替沒被手改過的照片換成統一後的校正；一次寫入，不是每張各觸發一次重畫與存檔。
+        let untouched = readyPhotos.filter { state.corrections[$0.id] == $0.auto }
+        replaceState { s in
+            for entry in untouched {
+                if let harmonized = result.corrections[entry.id] { s.corrections[entry.id] = harmonized }
             }
-            entry.auto = harmonized
+        }
+        for entry in readyPhotos {
+            if let harmonized = result.corrections[entry.id] { entry.auto = harmonized }
         }
         if state.groups.isEmpty { replaceState { $0.groups = result.groups } }
         startAtFirstReviewPhoto()

@@ -40,6 +40,7 @@ final class AppModel {
         self.library = library
         self.store = store
         self.launch = launch
+        PreviewSizing.configure()
         unfinished = store.readAll()
         if let cg = ThumbnailCodec.read(Self.sampleURL) { sample = SampleImage(image: CIImage(cgImage: cg)) }
         library.refreshThumbnails(sample: sample)
@@ -90,6 +91,7 @@ final class AppModel {
         session = s
         s.startAnalysis()
         adoptSample(from: s)
+        if !PerfDriver.requested.isEmpty { PerfDriver.start(s, scenarios: PerfDriver.requested) }
     }
 
     func confirmPendingOpen() {

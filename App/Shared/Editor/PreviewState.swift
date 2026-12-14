@@ -12,8 +12,9 @@ final class PreviewState {
     var originalPhotoID: UUID?
     var noLook: CGImage?
     var overlay: CGImage?
-    var thumbs: [UUID: CGImage] = [:]
-    var lookThumbs: [UUID: CGImage] = [:]
+    /// 每張一個獨立的觀察單位，見 `ThumbStore`。
+    let thumbs = ThumbStore()
+    let lookThumbs = ThumbStore(capacity: 48)
     var histogram: [CurveChannel: [Double]] = [:]
     var wheelSamples: [[WheelSample]] = [[], [], []]
     var millis: Double = 0
