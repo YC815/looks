@@ -1,4 +1,6 @@
 import XCTest
+import UniformTypeIdentifiers
+import ImageIO
 import LooksEngine
 @testable import Looks_macOS
 
@@ -265,6 +267,90 @@ final class EditCoreTests: XCTestCase {
         s.scope = .this
         s.editLook("x") { $0.curves.luma = [CurvePoint(x: 0.5, y: 0.6)] }
         XCTAssertTrue(s.exportIsStale)
+    }
+
+    private func writeJPEG(_ url: URL) throws {
+        let ctx = CGContext(data: nil, width: 64, height: 48, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(red: 0.4, green: 0.5, blue: 0.6, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 48))
+        let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+    }
+
+    /// 取消存檔：這次新寫出的檔刪掉、狀態回到待存；先前就存在的不動；沒輪到的不寫。
+    func testCancelExportRemovesOnlyFilesWrittenThisRun() async throws {
+        let src = tempDir(), out = tempDir()
+        let urls = try (0..<3).map { i -> URL in
+            let u = src.appendingPathComponent("p\(i).jpg")
+            try writeJPEG(u)
+            return u
+        }
+        let s = EditSession(urls: urls, library: LookLibrary(directory: tempDir()))
+        for e in s.photos { e.status = .ready }
+        let job = s.makeExportJob(directory: out)
+        let old = job.items[0].output
+        try Data("old".utf8).write(to: old)
+        var finished = 0
+        job.afterItem = { _ in
+            finished += 1
+            if finished == 2 { job.stop() }
+        }
+        job.start()
+        for _ in 0..<200 where job.isRunning || finished == 0 { try await Task.sleep(for: .milliseconds(50)) }
+        let fm = FileManager.default
+        XCTAssertFalse(job.isRunning)
+        XCTAssertTrue(fm.fileExists(atPath: old.path), "先前就存在的檔不能刪")
+        XCTAssertFalse(fm.fileExists(atPath: job.items[1].output.path), "這次寫出的要刪")
+        XCTAssertFalse(fm.fileExists(atPath: job.items[2].output.path))
+        XCTAssertEqual(job.statuses[job.items[1].id], .pending)
+        XCTAssertEqual(job.statuses[job.items[0].id], .done)
+    }
+
+    func testChosenExportFolderIsRemembered() {
+        let s = session()
+        for e in s.photos { e.status = .ready }
+        let dir = tempDir()
+        s.beginExport(directory: dir) { $0.authorize = { false } }
+        XCTAssertEqual(s.exportDirectory, dir)
+        s.beginExport { $0.authorize = { false } }
+        XCTAssertTrue(s.export!.items.allSatisfy { $0.output.deletingLastPathComponent().path == dir.path })
+    }
+
+    /// 第 3 張沒把握（confidence 低），其餘有把握。
+    private func reviewSession() -> EditSession {
+        let s = session()
+        for e in s.photos { e.status = .ready; e.auto.confidence = 1 }
+        s.photos[2].auto.confidence = 0
+        return s
+    }
+
+    func testStartsAtFirstReviewPhoto() {
+        let s = reviewSession()
+        s.reviewed.insert(s.photos[0].id)   // 停在第一張超過 1.2 秒也算「還沒動」
+        s.startAtFirstReviewPhoto()
+        XCTAssertEqual(s.currentID, s.photos[2].id)
+        s.select(s.photos[0].id)
+        s.startAtFirstReviewPhoto()          // 只做第一次
+        XCTAssertEqual(s.currentID, s.photos[0].id)
+    }
+
+    func testDoesNotStealSelectionAfterUserPicked() {
+        let s = reviewSession()
+        s.select(s.photos[1].id)
+        s.startAtFirstReviewPhoto()
+        XCTAssertEqual(s.currentID, s.photos[1].id)
+    }
+
+    func testGroupTimeRange() {
+        let tz = TimeZone(secondsFromGMT: 0)!
+        let t0 = 1_700_000_000.0   // 2023-11-14 22:13:20 UTC
+        XCTAssertEqual(EditSession.timeRange([t0], timeZone: tz), "22:13")
+        XCTAssertEqual(EditSession.timeRange([t0, t0 + 3000], timeZone: tz), "22:13–23:03")
+        XCTAssertEqual(EditSession.timeRange([t0, t0 + 86_400], timeZone: tz), "11/14 22:13–11/15 22:13")
+        XCTAssertNil(EditSession.timeRange([], timeZone: tz))
     }
 
     func testReExportKeepsSameOutputNames() {

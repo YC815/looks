@@ -6,7 +6,7 @@ import LooksEngine
 @MainActor
 @Observable
 final class NewLookModel {
-    enum Mode { case menu, similar, paired, hald }
+    enum Mode { case menu, similar, paired, hald, cube }
 
     var mode: Mode = .menu
     var look: Look?
@@ -115,6 +115,7 @@ struct NewLookView: View {
             case .similar: similar
             case .paired: paired
             case .hald: hald
+            case .cube: cube
             }
             if m.look != nil { saveBar }
         }
@@ -151,7 +152,8 @@ struct NewLookView: View {
             }
             row("單張相近", "photo", id: "similar") { m.mode = .similar }
             row("成對前後圖", "square.split.2x1", id: "paired") { m.mode = .paired }
-            row("色卡往返或 .cube", "square.grid.3x3", id: "hald") { m.mode = .hald }
+            row("色卡往返", "square.grid.3x3", id: "hald") { m.mode = .hald }
+            row("匯入 .cube", "cube", id: "cube") { m.mode = .cube }
         }
     }
 
@@ -196,12 +198,13 @@ struct NewLookView: View {
     private var paired: some View {
         VStack(spacing: 14) {
             HStack(spacing: 12) {
-                pairColumn("調色前", urls: m.before, id: "before") { m.before = FilePicker.openPhotos(allowsFolders: false) }
-                pairColumn("調色後", urls: m.after, id: "after") { m.after = FilePicker.openPhotos(allowsFolders: false) }
+                pairColumn("調色前", "photo", urls: m.before, id: "before") { m.before = FilePicker.openPhotos(allowsFolders: false) }
+                flowArrow
+                pairColumn("調色後", "wand.and.stars", urls: m.after, id: "after") { m.after = FilePicker.openPhotos(allowsFolders: false) }
             }
             if m.look == nil {
                 Button("建立") { Task { await m.paired(sample: model.sample) } }
-                    .buttonStyle(.borderedProminent).disabled(m.before.isEmpty || m.busy)
+                    .buttonStyle(.borderedProminent).disabled(m.before.isEmpty || m.before.count != m.after.count || m.busy)
                     .accessibilityIdentifier("paired.fit")
             } else {
                 picture(m.result)
@@ -211,11 +214,14 @@ struct NewLookView: View {
         }
     }
 
-    private func pairColumn(_ title: String, urls: [URL], id: String, pick: @escaping () -> Void) -> some View {
+    private func pairColumn(_ title: String, _ symbol: String, urls: [URL], id: String,
+                            pick: @escaping () -> Void) -> some View {
         Button(action: pick) {
             VStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 20, weight: .light))
                 Text(title).font(.callout.weight(.medium))
-                Text(urls.isEmpty ? "—" : "\(urls.count)").font(.system(size: 28, weight: .semibold).monospacedDigit())
+                Text(urls.isEmpty ? "＋" : "\(urls.count) 張").font(.system(size: 20, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(urls.isEmpty ? .tertiary : .primary)
             }
             .frame(maxWidth: .infinity, minHeight: 90)
             .background(RoundedRectangle(cornerRadius: 14).fill(.quaternary.opacity(0.5)))
@@ -238,7 +244,11 @@ struct NewLookView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
             }
-            Text(String(format: "ΔE %.1f", r.leaveOutMeanDeltaE)).font(Tokens.Font.value).foregroundStyle(.secondary)
+            Label(String(format: "%.1f", r.leaveOutMeanDeltaE), systemImage: "plusminus.circle")
+                .font(Tokens.Font.value).foregroundStyle(.secondary)
+                .help("擬合誤差（ΔE），越小越準")
+                .accessibilityLabel("擬合誤差")
+                .accessibilityValue(String(format: "%.1f", r.leaveOutMeanDeltaE))
                 .accessibilityIdentifier("paired.deltaE")
         }
     }
@@ -248,51 +258,88 @@ struct NewLookView: View {
         Color(.displayP3, red: Double(rgb.x), green: Double(rgb.y), blue: Double(rgb.z))
     }
 
-    // MARK: 色卡往返
+    // MARK: 色卡往返與 .cube
 
+    /// ① 存出色卡圖 → ② 在別的 app 對它套風格 → ③ 把結果拖回來。②不可點，只說明流程。
     private var hald: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             HStack(spacing: 10) {
-                step(1, "square.and.arrow.down", id: "save") {
+                haldStep(1, "square.and.arrow.up", "存色卡", id: "save", done: m.haldSaved) {
                     if let url = FilePicker.save(name: "Hald", type: .png) {
                         try? HaldCLUT.writeIdentityPNG(to: url)
                         m.haldSaved = true
                     }
                 }
-                Image(systemName: m.haldSaved ? "checkmark" : "wand.and.stars").foregroundStyle(.secondary)
-                step(2, "photo", id: "load") {
-                    if let url = FilePicker.open(types: [.png, .jpeg, .heic, .tiff]) {
+                flowArrow
+                haldStep(2, "wand.and.stars", "別的 app 調色", id: "edit", done: false, action: nil)
+                flowArrow
+                haldStep(3, "tray.and.arrow.down", "選回或拖進來", id: "load", done: m.look != nil) { chooseHald() }
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard let url = urls.first else { return false }
                         Task { await m.hald(url: url, sample: model.sample) }
+                        return true
                     }
-                }
-                Divider().frame(height: 40)
-                step(3, "doc.text", id: "cube") {
-                    if let url = FilePicker.open(types: [.cubeFile, .plainText]) {
-                        Task { await m.cube(url: url, sample: model.sample) }
-                    }
-                }
             }
-            if m.look != nil { picture(m.result) }
-            if !m.warnings.isEmpty {
-                HStack { ForEach(m.warnings, id: \.self) { w in FlagBadge(text: w, symbol: "exclamationmark.triangle", tone: .caution) } }
-            }
-            status
+            result
         }
     }
 
-    private func step(_ n: Int, _ symbol: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 22))
-                Text(n == 3 ? ".cube" : "\(n)").font(.callout.weight(.semibold).monospacedDigit())
-            }
-            .frame(maxWidth: .infinity, minHeight: 84)
-            .background(RoundedRectangle(cornerRadius: 14).fill(.quaternary.opacity(0.5)))
-            .contentShape(Rectangle())
+    private var flowArrow: some View {
+        Image(systemName: "arrow.right").font(.system(size: 14, weight: .bold)).foregroundStyle(.tertiary)
+    }
+
+    private func chooseHald() {
+        if let url = FilePicker.open(types: [.png, .jpeg, .heic, .tiff]) {
+            Task { await m.hald(url: url, sample: model.sample) }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(["存色卡", "選回色卡", "選 .cube 檔"][n - 1])
-        .accessibilityIdentifier("hald.\(id)")
+    }
+
+    /// 流程裡的一格：編號角標、圖示、兩三個字。`action` 為 nil 就是只說明、不能點。
+    private func haldStep(_ n: Int, _ symbol: String, _ title: String, id: String, done: Bool,
+                          action: (() -> Void)?) -> some View {
+        let card = VStack(spacing: 8) {
+            Image(systemName: done ? "checkmark.circle.fill" : symbol).font(.system(size: 26, weight: .light))
+                .foregroundStyle(done ? Tokens.Palette.green : .primary)
+            Text(title).font(.callout.weight(.medium))
+        }
+        .frame(maxWidth: .infinity, minHeight: 108)
+        .background(RoundedRectangle(cornerRadius: 14).fill(.quaternary.opacity(action == nil ? 0.25 : 0.5)))
+        .overlay(alignment: .topLeading) {
+            Text("\(n)").font(.system(size: 11, weight: .bold).monospacedDigit())
+                .frame(width: 20, height: 20).background(Circle().fill(.white.opacity(0.18))).padding(8)
+        }
+        .contentShape(Rectangle())
+        if let action {
+            return AnyView(Button(action: action) { card }.buttonStyle(.plain)
+                .accessibilityLabel(["存色卡圖", "", "選回調好的色卡圖"][n - 1])
+                .accessibilityIdentifier("hald.\(id)"))
+        }
+        return AnyView(card.accessibilityElement(children: .ignore)
+            .accessibilityLabel("在別的 app 對色卡圖調色").accessibilityIdentifier("hald.\(id)"))
+    }
+
+    private var cube: some View {
+        VStack(spacing: 16) {
+            pickButton("選 .cube 檔", "cube", id: "cube.pick") {
+                if let url = FilePicker.open(types: [.cubeFile, .plainText]) {
+                    Task { await m.cube(url: url, sample: model.sample) }
+                }
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = urls.first else { return false }
+                Task { await m.cube(url: url, sample: model.sample) }
+                return true
+            }
+            result
+        }
+    }
+
+    @ViewBuilder private var result: some View {
+        if m.look != nil { picture(m.result) }
+        if !m.warnings.isEmpty {
+            HStack { ForEach(m.warnings, id: \.self) { w in FlagBadge(text: w, symbol: "exclamationmark.triangle", tone: .caution) } }
+        }
+        status
     }
 
     // MARK: 共用

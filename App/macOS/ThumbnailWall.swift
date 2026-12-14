@@ -33,7 +33,9 @@ struct ThumbnailWall: View {
         HStack(spacing: 12) {
             Image(systemName: s.symbol).font(.system(size: 14, weight: .semibold)).accessibilityHidden(true)
             Text("\(s.photos.count)").font(Tokens.Font.value)
-            if s.groupIndex != nil, s.title.contains(" ") {
+            if let d = s.detail {
+                Text(d).font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.textTertiary).lineLimit(1)
+            } else if s.groupIndex != nil, s.title.contains(" ") {
                 Text(s.title.split(separator: " ").last.map(String.init) ?? "")
                     .font(Tokens.Font.caption).foregroundStyle(Tokens.Palette.textTertiary)
             }
@@ -47,7 +49,7 @@ struct ThumbnailWall: View {
         }
         .foregroundStyle(s.id == "review" ? Tokens.Palette.warning : Tokens.Palette.textSecondary)
         .padding(.vertical, 4).padding(.horizontal, 6)
-        .background(Tokens.Palette.background.opacity(0.92))
+        .background(Tokens.Palette.background)
         .accessibilityIdentifier("wall.header.\(s.id)")
     }
 

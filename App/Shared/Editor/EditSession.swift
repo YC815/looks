@@ -66,6 +66,8 @@ final class EditSession {
     let preview = PreviewState()
     let canvasState = PhotoCanvasState()
     var export: ExportJob?
+    /// 使用者指定過的存檔資料夾（Mac「存檔到指定資料夾」）。nil 時存到各自原資料夾旁的 `Looks`。
+    var exportDirectory: URL?
     var store: SessionStore?
 
     @ObservationIgnored var analysisTask: Task<Void, Never>?
@@ -76,6 +78,10 @@ final class EditSession {
     @ObservationIgnored var clipTask: Task<Void, Never>?
     @ObservationIgnored var areaTask: Task<Void, Never>?
     @ObservationIgnored var restored = false
+    /// 使用者（或 `-current`）自己換過照片。自動跳到「要看」只在這之前做。
+    @ObservationIgnored var userNavigated = false
+    @ObservationIgnored var autoNavigating = false
+    @ObservationIgnored var didAutoStart = false
     @ObservationIgnored var now: () -> Date = { Date() }
     @ObservationIgnored var renderPending: RenderRequest?
     @ObservationIgnored var renderRunning = false
@@ -89,6 +95,7 @@ final class EditSession {
         currentID = photos.first?.id
         selection = currentID.map { [$0] } ?? []
         analysisTotal = photos.count
+        userNavigated = false   // 上面指定 currentID 會觸發 didSet
     }
 
     // MARK: 查詢
@@ -141,6 +148,8 @@ final class EditSession {
         var symbol: String
         var groupIndex: Int?
         var photos: [PhotoEntry]
+        /// 同名分組用來分辨彼此的字樣（拍攝時間範圍）；沒有時間資料或名字不重複時為 nil。
+        var detail: String? = nil
     }
 
     /// 沒把握的排最前，其餘依分組。
@@ -161,7 +170,8 @@ final class EditSession {
             let members = g.photoIDs.compactMap { id in photos.first { $0.id == id } }.filter { !reviewIDs.contains($0.id) }
             placed.formUnion(members.map(\.id))
             if !members.isEmpty {
-                out.append(Section(id: "group\(i)", title: title, symbol: g.symbol, groupIndex: i, photos: members))
+                let detail = (labelCounts[g.label] ?? 1) > 1 ? Self.timeRange(members.compactMap { $0.analysis?.features.time }) : nil
+                out.append(Section(id: "group\(i)", title: title, symbol: g.symbol, groupIndex: i, photos: members, detail: detail))
             }
         }
         let rest = photos.filter { !placed.contains($0.id) }
@@ -170,6 +180,21 @@ final class EditSession {
             out.append(Section(id: "rest", title: title, symbol: "photo", groupIndex: nil, photos: rest))
         }
         return out
+    }
+
+    /// 一組照片的拍攝時間範圍：「14:05」或「14:05–15:20」，跨日加月/日。沒有時間回傳 nil。
+    static func timeRange(_ times: [TimeInterval], timeZone: TimeZone = .current) -> String? {
+        guard let lo = times.min(), let hi = times.max() else { return nil }
+        let clock = DateFormatter()
+        clock.timeZone = timeZone; clock.dateFormat = "HH:mm"
+        let dated = DateFormatter()
+        dated.timeZone = timeZone; dated.dateFormat = "M/d HH:mm"
+        let a = Date(timeIntervalSince1970: lo), b = Date(timeIntervalSince1970: hi)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        if !cal.isDate(a, inSameDayAs: b) { return dated.string(from: a) + "–" + dated.string(from: b) }
+        let start = clock.string(from: a), end = clock.string(from: b)
+        return start == end ? start : start + "–" + end
     }
 
     var orderedPhotos: [PhotoEntry] { sections.flatMap(\.photos) }
@@ -423,6 +448,7 @@ final class EditSession {
     }
 
     private func currentChanged(from old: UUID?) {
+        if !autoNavigating { userNavigated = true }
         markReviewedAfterDwell()
         refreshLookModified()
         probeX = nil
