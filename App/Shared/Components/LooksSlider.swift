@@ -70,7 +70,6 @@ struct LooksSlider: View {
         .focused($focused)
         .focusEffectDisabled()
         .onKeyPress(phases: [.down, .repeat]) { press in handleKey(press) }
-        .onChange(of: focused) { SliderFocus.active = $1 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(format(value))
@@ -234,21 +233,21 @@ struct LooksSlider: View {
         value = v
     }
 
+    /// Mac：⌥←→ 每次 1、⌥⇧←→ 每次 10。不加 ⌥ 的方向鍵留給換張，Esc 不動數值。
+    /// iPad 外接鍵盤維持原樣（方向鍵直接微調）。
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
+        #if os(macOS)
+        guard press.modifiers.contains(.option) else { return .ignored }
+        #endif
         let amount = press.modifiers.contains(.shift) ? 10.0 : 1.0
         switch press.key {
         case .leftArrow: set(value - amount * step)
         case .rightArrow: set(value + amount * step)
-        case .delete, .escape: set(resetValue)
         default: return .ignored
         }
         return .handled
     }
 }
-
-/// 有滑桿拿著鍵盤焦點時為 true。Mac 的全域方向鍵（換張）據此讓路。
-@MainActor
-enum SliderFocus { static var active = false }
 
 enum Platform {
     #if os(iOS)

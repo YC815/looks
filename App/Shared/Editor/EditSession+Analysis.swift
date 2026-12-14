@@ -62,11 +62,20 @@ extension EditSession {
             entry.auto = harmonized
         }
         if state.groups.isEmpty { replaceState { $0.groups = result.groups } }
-        // 剛載入、使用者還沒動過：從排最前（要看的）那張開始。
-        if !restored, reviewed.isEmpty, history.canUndo == false, currentID == photos.first?.id,
-           let first = orderedPhotos.first, first.id != currentID { select(first.id) }
+        startAtFirstReviewPhoto()
         setRepresentatives(result.representativeIDs)
         setBatchTargets(result.targets)
+    }
+
+    /// 剛載入、使用者還沒自己選過照片：從排最前（要看的）那張開始。只做第一次；之後（例如再加照片）不搶選取。
+    /// 「使用者自己選過」看 `userNavigated`（任何非這裡造成的 currentID 變動），不看停留或復原紀錄。
+    func startAtFirstReviewPhoto() {
+        guard !didAutoStart else { return }
+        didAutoStart = true
+        guard !restored, !userNavigated, let first = orderedPhotos.first, first.id != currentID else { return }
+        autoNavigating = true
+        select(first.id)
+        autoNavigating = false
     }
 
     /// 還沒讀完的照片數。

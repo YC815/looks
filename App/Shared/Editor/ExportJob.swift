@@ -51,6 +51,8 @@ final class ExportJob {
     private(set) var permissionDenied = false
     /// 開始前的檢查。回傳 false 就不寫任何檔。
     @ObservationIgnored var authorize: (@Sendable () async -> Bool)?
+    /// 每張寫完（含失敗）、狀態更新之後呼叫。測試用，可在這裡取消。
+    @ObservationIgnored var afterItem: (@MainActor (Item) -> Void)?
     /// 寫出一張之後的收尾（手機：存進相簿）。拋錯就算這張失敗。
     @ObservationIgnored var deliver: (@Sendable (Item) async throws -> Void)?
     @ObservationIgnored private var cancel = CancelFlag()
@@ -93,16 +95,24 @@ final class ExportJob {
                 await self?.deny()
                 return
             }
+            // 這一次新寫出的檔（原本就不存在的）。取消時刪掉，不動先前就在的。
+            var fresh: [(id: UUID, url: URL)] = []
             for item in list {
                 if flag.isSet { break }
                 await self?.set(item.id, .running)
+                let existed = FileManager.default.fileExists(atPath: item.output.path)
                 var result = Self.export(item)
                 if result == .done, let deliver {
                     do { try await deliver(item) } catch { result = .failed("\(error)") }
                 }
+                if !existed, FileManager.default.fileExists(atPath: item.output.path) { fresh.append((item.id, item.output)) }
                 await self?.set(item.id, result)
+                await self?.afterItem?(item)
             }
-            await self?.finish()
+            // 已交給 `deliver`（手機存進相簿）的不收回；只有純寫檔的 Mac 版取消時清掉這次寫的檔。
+            let discarded = flag.isSet && deliver == nil ? fresh : []
+            for f in discarded { try? FileManager.default.removeItem(at: f.url) }
+            await self?.finish(reset: discarded.map(\.id))
         }
     }
 
@@ -111,7 +121,10 @@ final class ExportJob {
     private func deny() { permissionDenied = true; isRunning = false }
 
     private func set(_ id: UUID, _ s: Status) { statuses[id] = s }
-    private func finish() { isRunning = false }
+    private func finish(reset: [UUID] = []) {
+        for id in reset { statuses[id] = .pending }
+        isRunning = false
+    }
 
     nonisolated static func export(_ item: Item) -> Status {
         autoreleasepool {
@@ -151,7 +164,8 @@ extension EditSession {
     var exportIsStale: Bool { export != nil && currentExport == nil }
 
     func beginExport(directory: URL? = nil, configure: (ExportJob) -> Void = { _ in }) {
-        let job = makeExportJob(directory: directory)
+        if let directory { exportDirectory = directory }
+        let job = makeExportJob(directory: directory ?? exportDirectory)
         configure(job)
         export = job
         job.start()

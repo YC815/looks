@@ -66,6 +66,8 @@ final class EditSession {
     let preview = PreviewState()
     let canvasState = PhotoCanvasState()
     var export: ExportJob?
+    /// 使用者指定過的存檔資料夾（Mac「存檔到指定資料夾」）。nil 時存到各自原資料夾旁的 `Looks`。
+    var exportDirectory: URL?
     var store: SessionStore?
 
     @ObservationIgnored var analysisTask: Task<Void, Never>?
@@ -76,6 +78,10 @@ final class EditSession {
     @ObservationIgnored var clipTask: Task<Void, Never>?
     @ObservationIgnored var areaTask: Task<Void, Never>?
     @ObservationIgnored var restored = false
+    /// 使用者（或 `-current`）自己換過照片。自動跳到「要看」只在這之前做。
+    @ObservationIgnored var userNavigated = false
+    @ObservationIgnored var autoNavigating = false
+    @ObservationIgnored var didAutoStart = false
     @ObservationIgnored var now: () -> Date = { Date() }
     @ObservationIgnored var renderPending: RenderRequest?
     @ObservationIgnored var renderRunning = false
@@ -89,6 +95,7 @@ final class EditSession {
         currentID = photos.first?.id
         selection = currentID.map { [$0] } ?? []
         analysisTotal = photos.count
+        userNavigated = false   // 上面指定 currentID 會觸發 didSet
     }
 
     // MARK: 查詢
@@ -423,6 +430,7 @@ final class EditSession {
     }
 
     private func currentChanged(from old: UUID?) {
+        if !autoNavigating { userNavigated = true }
         markReviewedAfterDwell()
         refreshLookModified()
         probeX = nil

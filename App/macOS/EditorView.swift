@@ -12,13 +12,11 @@ struct EditorView: View {
             if showsFilmstrip {
                 Filmstrip(session: session)
                     .frame(width: 184)
-                    .transition(.move(edge: .leading).combined(with: .opacity))
             }
             center
             InspectorHost(session: session)
                 .frame(width: 344)
         }
-        .animation(Tokens.Motion.spring, value: showsFilmstrip)
         .background(Tokens.Palette.background.ignoresSafeArea())
         .navigationTitle(session.current?.name ?? "Looks")
         .navigationSubtitle(session.isBatch ? "\(session.photos.count) 張" : "")
@@ -45,9 +43,10 @@ struct EditorView: View {
     private enum Phase { case down, up, repeating }
 
     /// 全域鍵盤：不依賴 SwiftUI 焦點（點過面板後焦點會跑掉，鍵就失效）。
-    /// 輸入框、對話框開著時不攔。方向鍵留給拿到焦點的滑桿，沒人接才換張。
+    /// 輸入框、對話框開著時不攔。←→ 永遠是換張；滑桿的鍵盤微調要加 ⌥（見 `LooksSlider`）。
+    /// 用事件自己的視窗判斷，不查 `keyWindow`（滑鼠剛放開、視窗狀態切換的空檔 `keyWindow` 可能是 nil，鍵會被丟掉）。
     private func handleKey(_ event: NSEvent) -> Bool {
-        guard let window = NSApp.keyWindow, window.sheetParent == nil,
+        guard let window = event.window ?? NSApp.keyWindow, window.sheetParent == nil,
               !(window.firstResponder is NSText) else { return false }
         let phase: Phase = event.type == .keyUp ? .up : (event.isARepeat ? .repeating : .down)
         let key = event.keyCode
@@ -61,7 +60,8 @@ struct EditorView: View {
             return true
         }
         guard phase != .up else { return false }
-        if key == Key.left || key == Key.right, mods.isEmpty, !SliderFocus.active {
+        if key == Key.escape, mods.isEmpty { window.makeFirstResponder(nil) }
+        if key == Key.left || key == Key.right, mods.isEmpty {
             session.move(by: key == Key.left ? -1 : 1)
             return true
         }
@@ -80,7 +80,7 @@ struct EditorView: View {
 
     /// 實體按鍵碼。不看字元：中文注音輸入法下 G、數字列打出來是注音符號。
     private enum Key {
-        static let left: UInt16 = 123, right: UInt16 = 124, backslash: UInt16 = 42, g: UInt16 = 5
+        static let escape: UInt16 = 53, left: UInt16 = 123, right: UInt16 = 124, backslash: UInt16 = 42, g: UInt16 = 5
         static let digits: [UInt16] = [18, 19, 20, 21, 23, 22]
     }
 }
@@ -90,7 +90,7 @@ private struct KeyMonitor: ViewModifier {
     let handler: (NSEvent) -> Bool
     @State private var token = Token()
 
-    final class Token { var monitor: Any? }
+    final class Token { var monitor: Any?; var mouse: Any? }
 
     func body(content: Content) -> some View {
         content
@@ -98,10 +98,19 @@ private struct KeyMonitor: ViewModifier {
                 token.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
                     handler(event) ? nil : event
                 }
+                // 點任何地方先把鍵盤焦點還給照片；點到滑桿時它會在這之後重新拿到焦點。
+                token.mouse = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { event in
+                    if let w = event.window, w.sheetParent == nil, !(w.firstResponder is NSText) {
+                        w.makeFirstResponder(nil)
+                    }
+                    return event
+                }
             }
             .onDisappear {
                 if let m = token.monitor { NSEvent.removeMonitor(m) }
                 token.monitor = nil
+                if let m = token.mouse { NSEvent.removeMonitor(m) }
+                token.mouse = nil
             }
     }
 }

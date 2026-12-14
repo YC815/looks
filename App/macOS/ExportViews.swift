@@ -95,15 +95,26 @@ struct ExportInspector: View {
         .onChange(of: job?.isFinished ?? false) { _, done in if done { model.finishedExport() } }
     }
 
+    /// 即將寫出的資料夾：指定過就是它，否則各張原資料夾旁的 `Looks`。
+    private var destinationDirs: [URL] {
+        if let dir = session.exportDirectory { return [dir] }
+        let dirs = Set(session.readyPhotos.map {
+            $0.url.deletingLastPathComponent().appendingPathComponent("Looks", isDirectory: true).path
+        })
+        return dirs.sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
     private var destination: some View {
-        let dirs = Array(Set(session.readyPhotos.map { $0.url.deletingLastPathComponent().path })).sorted()
+        let dirs = destinationDirs
         return VStack(alignment: .leading, spacing: 6) {
-            Label("Looks", systemImage: "folder").font(.system(size: 15, weight: .medium))
+            Label(dirs.count == 1 ? dirs[0].lastPathComponent : "Looks", systemImage: "folder")
+                .font(.system(size: 15, weight: .medium))
             ForEach(dirs.prefix(3), id: \.self) { d in
-                Text((d as NSString).abbreviatingWithTildeInPath).font(Tokens.Font.caption)
+                Text((d.path as NSString).abbreviatingWithTildeInPath).font(Tokens.Font.caption)
                     .foregroundStyle(Tokens.Palette.textTertiary).lineLimit(1).truncationMode(.head)
             }
         }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("export.destination")
     }
 

@@ -11,7 +11,7 @@ struct Filmstrip: View {
                 LazyVStack(alignment: .leading, spacing: 10, pinnedViews: [.sectionHeaders]) {
                     ForEach(session.sections) { section in
                         Section {
-                            ForEach(section.photos) { e in FilmstripRow(session: session, entry: e).id(e.id) }
+                            ForEach(section.photos) { e in FilmstripRow(session: session, entry: e) }
                         } header: {
                             header(section)
                         }
@@ -20,11 +20,17 @@ struct Filmstrip: View {
                 .padding(.horizontal, 12).padding(.bottom, 12)
             }
             .scrollIndicators(.hidden)
-            .onChange(of: session.currentID) { _, id in
-                if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
-            }
+            .onChange(of: session.currentID) { _, id in reveal(id, proxy) }
+            .onAppear { reveal(session.currentID, proxy) }
         }
         .accessibilityIdentifier("filmstrip")
+    }
+
+    /// 捲到目前這張。不用動畫、不在版面計算當下呼叫：懶載入容器在動畫與版面同時進行時
+    /// 重複估高，會讓主執行緒卡在 placeSubviews（開關縮圖牆後選畫面外的縮圖會觸發）。
+    private func reveal(_ id: UUID?, _ proxy: ScrollViewProxy) {
+        guard let id else { return }
+        DispatchQueue.main.async { proxy.scrollTo(id, anchor: .center) }
     }
 
     private func header(_ s: EhSection) -> some View {
