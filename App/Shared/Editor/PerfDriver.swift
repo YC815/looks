@@ -40,7 +40,13 @@ enum PerfDriver {
     }
 
     private static func waitUntilReady(_ s: EditSession) async {
-        while s.isAnalyzing || s.preview.image == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        var firstImage: Double?
+        while s.isAnalyzing || s.preview.image == nil {
+            if firstImage == nil, s.preview.image != nil { firstImage = Date().timeIntervalSince(PerfLog.launch) }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        PerfLog.write(String(format: "drive: 第一張可看 %.2f 秒、%d 張分析完成 %.2f 秒（自 App 初始化起算）", firstImage ?? -1, s.photos.count,
+                             Date().timeIntervalSince(PerfLog.launch)))
         // 等 CPU 靜下來（分析、縮圖都做完）。
         var last = PerfLog.cpuSeconds()
         while true {

@@ -16,6 +16,9 @@ enum PerfLog {
         return URL(fileURLWithPath: a[i + 1])
     }()
 
+    /// 第一次讀到的時間（在 AppModel 初始化時碰一次）當作啟動時間。
+    static let launch = Date()
+
     private static let lock = NSLock()
     nonisolated(unsafe) private static var handle: FileHandle?
 

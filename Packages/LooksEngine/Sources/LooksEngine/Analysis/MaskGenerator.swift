@@ -182,9 +182,11 @@ enum MaskImage {
     /// 縮圖大小的陣列 → 與原圖同尺寸的灰階 CIImage。
     static func ciImage(_ values: [Float], width w: Int, height h: Int, extent: CGRect) -> CIImage {
         // CIImage(bitmapData:) 的第 0 列在上，與縮圖陣列同向。
-        let data = values.withUnsafeBufferPointer { Data(buffer: $0) }
-        let image = CIImage(bitmapData: data, bytesPerRow: w * 4, size: CGSize(width: w, height: h),
-                            format: .Rf, colorSpace: nil)
+        // 8-bit 灰階：一張照片的兩張遮罩從 1.6 MB 降到 0.4 MB（遮罩值誤差 ≤ 1/510，對輸出的影響遠小於 1/255）。
+        let bytes = values.map { UInt8((min(max($0, 0), 1) * 255).rounded()) }
+        let data = Data(bytes)
+        let image = CIImage(bitmapData: data, bytesPerRow: w, size: CGSize(width: w, height: h),
+                            format: .R8, colorSpace: nil)
         return image
             .transformed(by: CGAffineTransform(scaleX: extent.width / Double(w), y: extent.height / Double(h)))
             .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))

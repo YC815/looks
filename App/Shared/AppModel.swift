@@ -40,6 +40,7 @@ final class AppModel {
         self.library = library
         self.store = store
         self.launch = launch
+        _ = PerfLog.launch
         PreviewSizing.configure()
         unfinished = store.readAll()
         if let cg = ThumbnailCodec.read(Self.sampleURL) { sample = SampleImage(image: CIImage(cgImage: cg)) }

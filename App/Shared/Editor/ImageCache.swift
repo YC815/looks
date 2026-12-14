@@ -34,7 +34,7 @@ enum PreviewSizing {
 final class ImageCache: @unchecked Sendable {
     static let shared = ImageCache()
 
-    static let proxyCapacity = 8
+    static let proxyCapacity = 6
     static let smallCapacity = 160
 
     private let lock = NSLock()
