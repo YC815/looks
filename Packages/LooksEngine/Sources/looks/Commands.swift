@@ -267,6 +267,41 @@ enum Commands {
         print("已輸出 \(output.path)")
     }
 
+    /// 每張參考圖一張對照圖：參考圖｜前 3 張測試照片套上由參考圖推出的 Look。每格為 `cellEdge` 的方格，等比縮放置中，底色黑。
+    static func similarSheet(references: URL, photos: URL, output: URL, cellEdge: Double) throws {
+        let refURLs = try ImageLoader.imageURLs(in: references)
+        let photoURLs = Array(try ImageLoader.imageURLs(in: photos).prefix(3))
+        guard !refURLs.isEmpty, !photoURLs.isEmpty else { print("沒有參考圖或測試照片"); return }
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let analyzer = PhotoAnalyzer()
+        let renderer = Renderer()
+        let context = Renderer.makeContext()
+        let loaded = try photoURLs.map { try LoadedPhoto($0, maxEdge: cellEdge) }
+        let analyses = loaded.map { $0.analyze(analyzer) }
+        let box = CGRect(x: 0, y: 0, width: cellEdge, height: cellEdge)
+        func cell(_ image: CIImage) -> CIImage {
+            let e = image.extent
+            let s = min(cellEdge / e.width, cellEdge / e.height)
+            let scaled = image.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
+                .transformed(by: CGAffineTransform(scaleX: s, y: s))
+            let dx = (cellEdge - e.width * s) / 2, dy = (cellEdge - e.height * s) / 2
+            return scaled.transformed(by: CGAffineTransform(translationX: dx, y: dy))
+                .composited(over: CIImage(color: .black).cropped(to: box)).cropped(to: box)
+        }
+        for refURL in refURLs {
+            let look = try SimilarLook.fit(reference: try ImageLoader.load(refURL),
+                                           name: refURL.deletingPathExtension().lastPathComponent)
+            var cells = [cell(try LoadedPhoto(refURL, maxEdge: cellEdge).image)]
+            for (photo, analysis) in zip(loaded, analyses) {
+                cells.append(cell(renderer.render(photo.image, correction: analysis.correction, look: look,
+                                                  application: LookApplication(), delta: nil, masks: analysis.masks)))
+            }
+            let name = refURL.deletingPathExtension().lastPathComponent + ".jpg"
+            try ImageExporter.jpeg(grid(cells, cell: box), context: context).write(to: output.appendingPathComponent(name))
+            print("已輸出 \(name)")
+        }
+    }
+
     static func haldExtract(chart: URL, output: URL) throws {
         let result = try HaldCLUT.extract(from: try ImageLoader.load(chart))
         for issue in result.issues { print("注意：\(issue)") }

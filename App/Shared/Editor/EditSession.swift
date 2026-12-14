@@ -95,6 +95,8 @@ final class EditSession {
     @ObservationIgnored let renderMailbox = RenderMailbox()
     @ObservationIgnored var wallQueue: [WallJob] = []
     @ObservationIgnored var wallRunning = false
+    /// 量測用（只在 `-perf-log` 下累計）：縮圖牆／縮圖已畫完的張數與單張渲染毫秒總和。
+    @ObservationIgnored var wallStats = (count: 0, millis: 0.0)
     /// 一次拖曳進行中（控制項通報開始到結束）。拖動中預覽用草稿品質。
     @ObservationIgnored var interacting = false
     @ObservationIgnored var lastRequestWasDraft = false

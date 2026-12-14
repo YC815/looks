@@ -10,6 +10,7 @@ let usage = """
   looks probe <照片> <x0> <y0> <x1> <y1> <輸出.jpg>   （區域用 0…1 正規化座標，左上為原點）
   looks neutral-dark <照片資料夾>   （近中性深色像素在各內建 Look 下的彩度）
   looks similar <參考圖> <輸出.look>
+  looks similar-sheet <參考圖資料夾> <測試照片資料夾> <輸出資料夾> [--cell 長邊像素，預設 600]   （參考圖｜前 3 張照片套上推出的 Look）
   looks hald-identity <輸出.png>
   looks hald-extract <色卡> <輸出.look>
   looks pair-fit <前圖> <後圖> <輸出.look>
@@ -69,6 +70,8 @@ case "neutral-dark":
     run(1) { try Commands.neutralDark(input: url($0[0])) }
 case "similar":
     run(2) { try Commands.similar(reference: url($0[0]), output: url($0[1])) }
+case "similar-sheet":
+    run(3) { try Commands.similarSheet(references: url($0[0]), photos: url($0[1]), output: url($0[2]), cellEdge: cellEdge) }
 case "hald-identity":
     run(1) { try HaldCLUT.writeIdentityPNG(to: url($0[0])) }
 case "hald-extract":

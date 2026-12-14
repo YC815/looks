@@ -29,6 +29,7 @@ enum PerfDriver {
                 case "wheel": await drag(session, "拖色環（暗部）", tool: .wheels, area: true) { look, t in
                     look.grading.shadows.hue = 360 * t; look.grading.shadows.amount = 0.6
                 }
+                case "wall": await wall(session)
                 case "look": await switchLooks(session)
                 default: break
                 }
@@ -92,6 +93,31 @@ enum PerfDriver {
             .map { String(format: "%@ %.1f ms×%.1f", $0.key, $0.value.millis / Double(max(frames, 1)), Double($0.value.count) / Double(max(frames, 1))) }
         PerfLog.write("  引擎每幀分項：" + parts.joined(separator: "，"))
         s.undo()
+    }
+
+    /// 縮圖牆開著拖對比滑桿：量拖動中縮圖牆每輪更新（排程到畫完）的時間、單張縮圖渲染時間、主執行緒延遲，
+    /// 以及放開後全部縮圖補畫完的時間。每幀 33 ms 的目標看「主執行緒最長延遲」與「單張縮圖」。
+    private static func wall(_ s: EditSession) async {
+        s.showWall = true
+        try? await Task.sleep(for: .seconds(2))
+        // 視窗放得下的格子才會被畫面讀到；量測要涵蓋「50 張全在牆上」的最壞情況，所以替每張都登記需求（與畫面讀到時同一條路）。
+        for e in s.photos { s.thumbDemanded(e.id) }
+        try? await Task.sleep(for: .milliseconds(300))
+        while s.wallRunning || !s.wallQueue.isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
+        let loaded = s.preview.thumbs.loadedByRecency.count
+        PerfLog.write("drive [縮圖牆]：牆上已有縮圖 \(loaded) 張，照片 \(s.photos.count) 張")
+        s.wallStats = (0, 0)
+        let t0 = ContinuousClock.now
+        await drag(s, "拖滑桿（縮圖牆，對比）") { look, t in look.basic.contrast = 0.6 * t }
+        let during = s.wallStats
+        let settleStart = ContinuousClock.now
+        s.wallStats = (0, 0)
+        try? await Task.sleep(for: .milliseconds(50))
+        while s.wallRunning || !s.wallQueue.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+        let after = s.wallStats
+        PerfLog.write(String(format: "drive [縮圖牆]：拖動中（含補完整品質與等待，共 %.2f 秒）畫完 %d 張縮圖、單張平均 %.1f ms；放開後再畫 %d 張、單張平均 %.1f ms、全部補完 %.0f ms",
+                             seconds(settleStart - t0), during.count, during.millis / Double(max(during.count, 1)),
+                             after.count, after.millis / Double(max(after.count, 1)), seconds(ContinuousClock.now - settleStart) * 1000))
     }
 
     private static func switchLooks(_ s: EditSession) async {

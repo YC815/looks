@@ -207,7 +207,7 @@ project.yml               XcodeGen；產生 Looks.xcodeproj（scheme：Looks-iOS
 ### 量測方法
 
 - 引擎：`looks bench <照片> [--edge --lut --frames --field --cache --draft]` 量每幀各階段；`looks draft-error <照片>` 量草稿與完整的差；`looks render-ref <照片> <Look 序號> <輸出.png>` 輸出全尺寸供逐像素比對。
-- App：`-perf-log 1 -perf-out <檔>` 記啟動、載入、CPU 秒數、常駐記憶體；`-perf-drive slider|clarity|wheel|look -perf-exit` 在 App 內以 60 Hz 腳本拖動，印出更新率、CPU、主執行緒最大延遲、放開到完整品質的時間、Look 切換各步時間。Release、M3、20 張實拍。不使用實體滑鼠鍵盤。
+- App：`-perf-log 1 -perf-out <檔>` 記啟動、載入、CPU 秒數、常駐記憶體；`-perf-drive slider|clarity|wheel|look|wall -perf-exit` 在 App 內以 60 Hz 腳本拖動，印出更新率、CPU、主執行緒最大延遲、放開到完整品質的時間、Look 切換各步時間。Release、M3、20 張實拍。不使用實體滑鼠鍵盤。`wall` 開縮圖牆（`-wall 1`），替 50 張都登記縮圖需求（等於 50 張全在牆上的最壞情況），拖對比滑桿，印出縮圖單張渲染時間、拖動中與放開後畫完的張數、全部補完時間、主執行緒最長延遲。
 
 ### 結果（Release，M3；「驅動腳本」＝App 內 60 Hz 腳本拖動，真人拖動速率由此推算）
 
@@ -225,6 +225,7 @@ project.yml               XcodeGen；產生 Looks.xcodeproj（scheme：Looks-iOS
 | 記憶體（100 張） | 851 MB（獨立測試） | 355 MB 載入後、382 MB 結束 |
 | 100 張分析 | 11 s | 5.4 s（第一張 0.87 s 可看） |
 | 20 張分析 | 3.5 s | 1.49 s（第一張 0.78 s） |
+| 縮圖牆 50 張拖對比（驅動腳本，3 次，`-perf-drive wall`） | 目標每幀 ≤33 ms；**未達成** | 縮圖單張渲染 36–77 ms（放開後 42–57 ms）；拖動中每 150 ms 一輪、最多 24 張，3 次共畫完 31–64 張；放開後 50 張全補完 1.9–2.8 s；主照片 29–51 次／秒、主執行緒最長延遲 18–79 ms（3 次之間差異大） |
 | 引擎每幀（IMG_0221） | 約 80 ms | 完整 48 ms；草稿約 14 + 4.4 ms |
 
 估計 300 張約 430 MB（遮罩每張 0.4 MB 仍線性成長，小圖封頂 160 張）。真人拖動的更新率是從驅動腳本與每幀成本推算，未用實體滑鼠實測。

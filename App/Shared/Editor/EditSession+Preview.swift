@@ -206,8 +206,10 @@ extension EditSession {
         wallRunning = true
         Task.detached(priority: .utility) { [weak self] in
             while let job = await self?.takeWallJob() {
+                let t0 = PerfLog.enabled ? ContinuousClock.now : nil
                 let image = autoreleasepool { PreviewRenderer.thumbnail(job) }
-                await self?.finishWall(job.key, image)
+                let ms = t0.map { Double((ContinuousClock.now - $0).components.attoseconds) / 1e15 } ?? 0
+                await self?.finishWall(job.key, image, millis: ms)
             }
         }
     }
@@ -218,8 +220,9 @@ extension EditSession {
         return nil
     }
 
-    func finishWall(_ key: WallJob.Key, _ image: CGImage?) {
+    func finishWall(_ key: WallJob.Key, _ image: CGImage?, millis: Double = 0) {
         guard let image else { return }
+        if PerfLog.enabled { wallStats.count += 1; wallStats.millis += millis }
         switch key {
         case .photo(let id): preview.thumbs[id] = image
         case .look(let id): preview.lookThumbs[id] = image
