@@ -48,15 +48,19 @@ struct PhotoCell: View {
 /// 兩三頁切換用的圖示頁籤。
 struct PanelTabs<T: Hashable>: View {
     let items: [(value: T, symbol: String, title: String)]
+    var showsTitles = false
     @Binding var selection: T
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: showsTitles ? 4 : 8) {
             ForEach(items, id: \.value) { item in
                 Button { withAnimation(Tokens.Motion.fade) { selection = item.value } } label: {
-                    Image(systemName: item.symbol).font(.system(size: 15, weight: .medium))
+                    VStack(spacing: 1) {
+                        Image(systemName: item.symbol).font(.system(size: 14, weight: .medium))
+                        if showsTitles { Text(item.title.replacingOccurrences(of: "調", with: "")).font(.system(size: 10, weight: .medium)) }
+                    }
                         .foregroundStyle(selection == item.value ? Color.black : Tokens.Palette.textSecondary)
-                        .frame(width: 56, height: 36)
+                        .frame(width: showsTitles ? 48 : 56, height: showsTitles ? 40 : 36)
                         .background { if selection == item.value { Capsule().fill(Tokens.Palette.fill) } }
                         .contentShape(Capsule())
                 }
@@ -94,7 +98,7 @@ struct PanelSlider: View {
                 if pulse { session.pulseArea() }
             }),
             range: range, title: title ?? name, safeRange: safe, gradient: gradient, format: format,
-            onEditingChanged: { editing = $0; if !$0 { session.endEditing() } })
+            onEditingChanged: { editing = $0; session.editingChanged($0) })
     }
 }
 

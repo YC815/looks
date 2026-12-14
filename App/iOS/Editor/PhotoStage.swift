@@ -6,6 +6,8 @@ struct PhotoStage: View {
     let session: EditSession
     @State private var split = 0.5
     @State private var mixerBase: (Double, Double)?
+    @State private var pressStart: Date?
+    @State private var wasOn = false
 
     private var preview: PreviewState { session.preview }
     private var inCorrection: Bool { session.step == .correction }
@@ -35,11 +37,13 @@ struct PhotoStage: View {
                         onHoldBegan: { holdBegan($0) },
                         onHoldEnded: { _ in holdEnded() },
                         onHoldDrag: { holdDragged($0) },
-                        canvasState: session.canvasState)
+                        canvasState: session.canvasState,
+                        splitLabels: images.comparison == nil ? nil : ("校正前", "校正後"))
                 .aspectRatio(CGFloat(images.main.width) / CGFloat(max(images.main.height, 1)), contentMode: .fit)
                 .overlay { maskHandles }
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(alignment: .topLeading) { badges.padding(10).allowsHitTesting(false) }
+                .overlay(alignment: .bottomTrailing) { compareButton.padding(10) }
         } else {
             Group {
                 if session.current?.status == .failed {
@@ -64,8 +68,39 @@ struct PhotoStage: View {
                     guard let i = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
                     look.masks[i] = new
                 }
-            } onEnd: { session.endEditing() }
+            } onEnd: { session.endEditing() } onBegin: { session.editingChanged(true) }
         }
+    }
+
+    // MARK: 比較按鈕
+
+    /// 按住＝看比較圖（步驟一：原圖；步驟二：沒套 Look）；快點一下＝固定開著，再點關掉。
+    private var compareButton: some View {
+        let on = session.holdMode != .none
+        return Image(systemName: "eye")
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(on ? Color.black : Tokens.Palette.textPrimary)
+            .frame(width: 44, height: 44)
+            .background(Circle().fill(on ? Tokens.Palette.fill : Color.black.opacity(0.35)))
+            .glassEffect(.regular, in: Circle())
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard pressStart == nil else { return }
+                    pressStart = Date()
+                    wasOn = session.holdMode != .none
+                    session.holdMode = wasOn ? .none : (inCorrection ? .original : .noLook)
+                }
+                .onEnded { _ in
+                    // 長按：放開就回來。快點：維持剛切換的狀態。
+                    if let t = pressStart, Date().timeIntervalSince(t) > 0.3 { session.holdMode = .none }
+                    pressStart = nil
+                })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("比較").accessibilityValue(on ? "開" : "關")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { session.holdMode = on ? .none : (inCorrection ? .original : .noLook) }
+            .accessibilityIdentifier("compare.button")
     }
 
     private var badges: some View {
@@ -81,6 +116,9 @@ struct PhotoStage: View {
                 .accessibilityLabel("分析進度")
                 .accessibilityValue("\(session.analysisDone)/\(session.analysisTotal)")
                 .accessibilityIdentifier("analysis.progress")
+            }
+            if preview.areaVisible, preview.overlay != nil, session.tool == .mixer || session.tool == .wheels {
+                FlagBadge(text: "亮處會變", symbol: "circle.lefthalf.filled")
             }
             if session.holdMode != .none {
                 FlagBadge(text: session.holdMode == .original ? "原圖" : "沒套 Look", symbol: "eye")
@@ -116,6 +154,7 @@ struct PhotoStage: View {
         if dragsTool {
             let band = session.activeLook.mixer.bands[session.mixerBand.rawValue]
             mixerBase = (band.hue, band.saturation)
+            session.editingChanged(true)
             session.pulseArea(hold: .milliseconds(1200))
             return
         }

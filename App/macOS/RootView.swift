@@ -23,6 +23,15 @@ struct RootView: View {
         .alert("沒有可用的照片", isPresented: $model.noPhotos) {
             Button("好") {}
         } message: { Text("支援 HEIC、JPEG、PNG。") }
+        .confirmationDialog("未完成已滿 \(SessionStore.limit) 個", isPresented: Binding(
+            get: { model.pendingOpen != nil }, set: { if !$0 { model.cancelPendingOpen() } }), titleVisibility: .visible) {
+            Button("捨棄最舊的，開始新的", role: .destructive) { model.confirmPendingOpen() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            if let old = model.unfinished.last {
+                Text("最舊的是 \(old.photos.count) 張，\(old.savedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh-Hant"))))存的。")
+            }
+        }
         .alert("讀不懂這個檔", isPresented: $model.importFailed) { Button("好") {} }
         .sheet(item: $model.sheet) { sheet in
             switch sheet {

@@ -8,9 +8,12 @@ struct SelectToggle: View {
 
     var body: some View {
         Button { withAnimation(Tokens.Motion.fade) { flow.selecting.toggle(); flow.picked = [] }; Haptics.snap() } label: {
-            Image(systemName: flow.selecting ? "xmark.circle.fill" : "checkmark.circle")
-                .font(.system(size: 20)).foregroundStyle(Tokens.Palette.textPrimary)
-                .frame(width: 44, height: 44).contentShape(Circle())
+            HStack(spacing: 5) {
+                Image(systemName: flow.selecting ? "xmark.circle.fill" : "checkmark.circle").font(.system(size: 18))
+                Text(flow.selecting ? "完成" : "選取").font(Tokens.Font.caption)
+            }
+            .foregroundStyle(Tokens.Palette.textPrimary)
+            .padding(.horizontal, 8).frame(height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(flow.selecting ? "結束選取" : "選取").accessibilityIdentifier("select.toggle")
@@ -77,7 +80,7 @@ struct AddPhotosButton: View {
 
     var body: some View {
         PhotosPicker(selection: $picked, maxSelectionCount: max(200 - session.photos.count, 1), matching: .images) {
-            Image(systemName: "plus").font(.system(size: 17, weight: .semibold))
+            Image(systemName: "photo.badge.plus").font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Tokens.Palette.textPrimary)
                 .frame(width: 44, height: 44).contentShape(Circle())
         }

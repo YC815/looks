@@ -20,15 +20,26 @@ struct RootView: View {
         }
         .background(Tokens.Palette.background.ignoresSafeArea())
         .looksDarkSurface()
+        .tint(Tokens.Palette.textPrimary)
         .animation(Tokens.Motion.fade, value: model.session?.id)
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .lookDetail(let id): LookDetailSheet(lookID: id)
             case .newLook: NewLookSheet()
-            case .saveLook: SaveLookSheet()
+            case .saveLook: EmptyView()
             }
         }
+        .saveLookPrompt()
         .environment(flow)
+        .confirmationDialog("未完成已滿 \(SessionStore.limit) 個", isPresented: Binding(
+            get: { model.pendingOpen != nil }, set: { if !$0 { model.cancelPendingOpen() } }), titleVisibility: .visible) {
+            Button("捨棄最舊的，開始新的", role: .destructive) { model.confirmPendingOpen() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            if let old = model.unfinished.last {
+                Text("最舊的是 \(old.photos.count) 張，\(old.savedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh-Hant"))))存的。")
+            }
+        }
         .onOpenURL { url in
             if url.pathExtension == LookFile.fileExtension, let item = try? model.library.importFile(url) {
                 model.library.refreshThumbnails(sample: model.sample)
@@ -41,7 +52,7 @@ struct RootView: View {
                 switch args[i + 1] {
                 case "new": model.sheet = .newLook
                 case "detail": model.sheet = model.library.all.first.map { .lookDetail($0.id) }
-                case "save": model.sheet = .saveLook
+                case "save": flow.lookName = "Look"; flow.namingLook = true
                 default: break
                 }
             }
@@ -49,9 +60,7 @@ struct RootView: View {
                model.library.all.indices.contains(n) {
                 model.session?.applyLook(model.library.all[n])
             }
-            let keep = Set(model.unfinished?.photos.map(\.path) ?? [])
-                .union(model.session?.photos.map(\.url.path) ?? [])
-            PhotoImporter.cleanup(keeping: keep)
+            PhotoImporter.cleanup(keeping: model.keptPhotoPaths)
         }
     }
 }

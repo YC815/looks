@@ -34,7 +34,8 @@ struct LookControls: View {
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .glassEffect(session.isBatch && session.scope == .this ? .regular.tint(Tokens.Palette.warning.opacity(0.3)) : .regular,
+                         in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .padding(.horizontal, 8)
             LooksToolBar(selection: $s.tool, modified: session.phoneModifiedTools)
                 .padding(.horizontal, 8)
@@ -77,6 +78,7 @@ struct LookControls: View {
                 .accessibilityIdentifier("look.current")
                 groupRow
                 Spacer(minLength: 0)
+                SaveLookButton(session: session)
             }
         } else {
             LookStrip(session: session, onPick: {})
@@ -165,22 +167,21 @@ struct LookControls: View {
     // MARK: 旋鈕
 
     @ViewBuilder private var knobs: some View {
-        let end: (Bool) -> Void = { if !$0 { session.endEditing() } }
         if let g = group, session.state.groups.indices.contains(g) {
             LooksSlider(value: session.groupStrengthBinding(g), range: 0...100, title: "組強度",
-                        format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: end)
+                        format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: session.editingChanged)
         } else {
             ParamPanel(key: "knobs", params: [
                 Param(id: "強度", icon: "dial.low", name: "強度", modified: session.knob(.strength) < 99.5) {
                     AnyView(LooksSlider(value: session.knobBinding(.strength), range: 0...100, title: "強度",
-                                        format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: end))
+                                        format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: session.editingChanged))
                 },
                 Param(id: "冷暖", icon: "thermometer.medium", name: "冷暖", modified: abs(session.knob(.warmth)) > 0.5) {
                     AnyView(LooksSlider(value: session.knobBinding(.warmth), title: "冷暖",
-                                        gradient: Tokens.Palette.temperature, onEditingChanged: end))
+                                        gradient: Tokens.Palette.temperature, onEditingChanged: session.editingChanged))
                 },
                 Param(id: "明暗", icon: "circle.lefthalf.filled", name: "明暗", modified: abs(session.knob(.brightness)) > 0.5) {
-                    AnyView(LooksSlider(value: session.knobBinding(.brightness), title: "明暗", onEditingChanged: end))
+                    AnyView(LooksSlider(value: session.knobBinding(.brightness), title: "明暗", onEditingChanged: session.editingChanged))
                 },
             ])
             .disabled(!session.knobsEnabled)
@@ -206,8 +207,9 @@ struct LookStrip: View {
                         .accessibilityLabel("已修改").accessibilityIdentifier("look.modified")
                 }
                 Spacer()
+                SaveLookButton(session: session)
             }
-            .frame(height: 24).padding(.horizontal, 4)
+            .frame(height: 32).padding(.horizontal, 4)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {

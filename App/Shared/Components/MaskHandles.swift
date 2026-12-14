@@ -65,6 +65,8 @@ struct MaskHandles: View {
     let canvas: PhotoCanvasState
     var onChange: (MaskAdjustment) -> Void
     var onEnd: () -> Void
+    /// 拖曳中每次移動前呼叫（要可重複呼叫）。
+    var onBegin: () -> Void = {}
 
     private static let space = "maskHandles"
     /// 觸控範圍：圓點很小，點得到的區域至少 44 點。
@@ -171,8 +173,11 @@ struct MaskHandles: View {
             .position(v)
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
                 .onChanged { drag in
+                    onBegin()
                     var geo = g
-                    let q = fromView(drag.location, fit: fit)
+                    let raw = fromView(drag.location, fit: fit)
+                    // 把手不離開照片邊緣。
+                    let q = CGPoint(x: min(max(raw.x, 0), fit.width), y: min(max(raw.y, 0), fit.height))
                     switch (h, mask.kind) {
                     case (.center, _): geo.moveCenter(to: q)
                     case (.a, .linear): geo.moveLinear(end: false, to: q)

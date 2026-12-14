@@ -8,6 +8,11 @@ final class PhoneFlow {
     /// 正在「編輯 Look」的工作階段（用範例圖調 Look 本身，不存照片）。
     var lookEditSessionID: UUID?
     var importing = false
+    /// 「存成 Look」的命名提示（系統提示框：鍵盤與按鈕一起出現，位置不跳）。
+    var namingLook = false
+    var lookName = ""
+    /// 命名存好後接著去存檔頁（從「存檔」流程來的）。
+    var exportAfterNaming = false
     var importError: String?
     /// 批次校正時使用者實際點進去看過的照片。
     var seen: Set<UUID> = []
@@ -19,6 +24,12 @@ final class PhoneFlow {
 
     func tap(_ id: UUID) { if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }; Haptics.snap() }
 
+    func beginNamingLook(_ s: EditSession, model: AppModel, thenExport: Bool) {
+        lookName = model.library.suggestedName(from: model.library.item(s.activeSourceID))
+        exportAfterNaming = thenExport
+        namingLook = true
+    }
+
     func isLookEdit(_ s: EditSession) -> Bool { lookEditSessionID == s.id }
 
     /// 用範例圖開一個步驟二工作階段，套上這個 Look。
@@ -27,8 +38,7 @@ final class PhoneFlow {
         var o = LaunchOptions(arguments: [])
         o.look = item.name
         o.step = .look
-        model.open(urls: [url], applying: o)
-        model.session?.store = nil
+        model.open(urls: [url], applying: o, persist: false)
         lookEditSessionID = model.session?.id
     }
 
@@ -45,10 +55,11 @@ final class PhoneFlow {
 
     /// 存完離開工作階段回首頁，不留「未完成」。
     func finishSession(model: AppModel) {
+        let id = model.session?.id
         model.session?.saveTask?.cancel()
         model.session = nil
-        model.discardUnfinished()
+        if let id { model.discardUnfinished(id) }
         lookEditSessionID = nil
-        PhotoImporter.cleanup(keeping: [])
+        PhotoImporter.cleanup(keeping: model.keptPhotoPaths)
     }
 }

@@ -88,7 +88,7 @@ extension EditSession {
         for e in order where e.status == .ready {
             guard let input = e.small else { continue }
             jobs.append(WallJob(key: .photo(e.id), input: input, masks: e.analysis?.masks ?? .none,
-                                params: params(for: e.id), edge: showWall ? 320 : 200))
+                                params: params(for: e.id), edge: showWall || step == .export ? 360 : 200))
         }
         jobs += lookStripJobs()
         wallQueue = jobs

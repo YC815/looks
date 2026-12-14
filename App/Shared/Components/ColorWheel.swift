@@ -14,6 +14,8 @@ struct ColorWheel: View {
     var samples: [WheelSample] = []
     /// 膚色參考線的色相。
     var skinHue: Double? = 52
+    /// 一次拖曳的開始與結束（復原把整次拖曳併成一步）。
+    var onEditingChanged: (Bool) -> Void = { _ in }
 
     private static let ringColors: [Color] = (0...72).map { i in
         // SwiftUI 角向漸層為順時針，色相為逆時針。
@@ -32,7 +34,12 @@ struct ColorWheel: View {
             }
             .frame(width: d, height: d)
             .contentShape(Circle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { g in move(to: g.location, center: CGPoint(x: r, y: r), radius: r) })
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    onEditingChanged(true)
+                    move(to: g.location, center: CGPoint(x: r, y: r), radius: r)
+                }
+                .onEnded { _ in onEditingChanged(false) })
             .onTapGesture(count: 2) { withAnimation(Tokens.Motion.spring) { amount = 0 } }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

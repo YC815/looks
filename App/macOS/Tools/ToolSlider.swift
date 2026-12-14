@@ -22,7 +22,7 @@ struct ToolSlider: View {
                     range: range,
                     label: icon.map { .icon($0) } ?? .name(name),
                     title: title ?? name, safeRange: safe, gradient: gradient, format: format,
-                    onEditingChanged: { if !$0 { session.endEditing() } })
+                    onEditingChanged: session.editingChanged)
     }
 }
 

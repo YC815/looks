@@ -28,6 +28,7 @@ struct NewLookSheet: View {
         }
         .padding(20)
         .animation(Tokens.Motion.fade, value: m.mode)
+        .onAppear { m.uniqueName = model.library.uniqueName }
         .presentationDetents([.medium, .large])
         .onChange(of: scratch) { _, items in run(items) { urls in startScratch(urls) } }
         .onChange(of: similarItem) { _, items in
@@ -265,7 +266,7 @@ struct NewLookSheet: View {
     private func save() {
         guard var look = m.look else { return }
         look.id = UUID()
-        look.name = m.name.trimmingCharacters(in: .whitespaces)
+        look.name = model.library.uniqueName(m.name.trimmingCharacters(in: .whitespaces))
         guard let item = try? model.library.save(look) else { return }
         model.library.refreshThumbnails(sample: model.sample)
         model.sheet = .lookDetail(item.id)

@@ -71,9 +71,13 @@ struct CurveEditor: View {
     @State private var grabOffset = CGSize.zero
     @State private var finger: CGPoint?
     private let layout: Layout
+    /// 一次拖曳的開始與結束（復原把整次拖曳併成一步）。
+    var onEditingChanged: (Bool) -> Void = { _ in }
 
     init(curves: Binding<Curves>, histograms: [CurveChannel: [Double]] = [:], probeX: Double? = nil,
-         initialChannel: CurveChannel = .luma, layout: Layout = Platform.isPhone ? .wide : .stacked) {
+         initialChannel: CurveChannel = .luma, layout: Layout = Platform.isPhone ? .wide : .stacked,
+         onEditingChanged: @escaping (Bool) -> Void = { _ in }) {
+        self.onEditingChanged = onEditingChanged
         self._curves = curves
         self.histograms = histograms
         self.probeX = probeX
@@ -246,7 +250,7 @@ struct CurveEditor: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { g in
                 finger = g.location
-                if draggingIndex == nil { beginDrag(at: g.startLocation, size: size) }
+                if draggingIndex == nil { onEditingChanged(true); beginDrag(at: g.startLocation, size: size) }
                 if let i = draggingIndex {
                     drag(index: i, to: CGPoint(x: g.location.x + grabOffset.width, y: g.location.y + grabOffset.height), size: size)
                 }
@@ -255,6 +259,7 @@ struct CurveEditor: View {
                 if let i = draggingIndex { endDrag(index: i) }
                 grabOffset = .zero
                 finger = nil
+                onEditingChanged(false)
             }
     }
 
@@ -341,11 +346,10 @@ private struct PresetGlyph: View {
     let points: [CurvePoint]
     var body: some View {
         Canvas { ctx, size in
-            // 淡淡的對角參考線：直線和「黑色抬高」才分得出來。
+            // 淡淡的對角線當參照，看得出「黑色抬高」比直線高。
             var ref = Path()
             ref.move(to: CGPoint(x: 0, y: size.height)); ref.addLine(to: CGPoint(x: size.width, y: 0))
-            ctx.stroke(ref, with: .color(Tokens.Palette.textTertiary.opacity(0.45)),
-                       style: .init(lineWidth: 1, dash: [2, 2]))
+            ctx.stroke(ref, with: .color(Tokens.Palette.textTertiary.opacity(0.7)), style: .init(lineWidth: 1, dash: [2, 2]))
             let s = CurveMath.Spline(points: points)
             var path = Path()
             for i in 0...32 {

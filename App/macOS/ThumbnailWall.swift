@@ -42,7 +42,7 @@ struct ThumbnailWall: View {
             if let g = s.groupIndex, session.step == .look {
                 LooksSlider(value: session.groupStrengthBinding(g), range: 0...100, label: .icon("dial.low"),
                             title: "\(s.title)強度", format: { "\(Int($0))%" },
-                            onEditingChanged: { if !$0 { session.endEditing() } })
+                            onEditingChanged: session.editingChanged)
                     .frame(width: 220)
             }
             Spacer()

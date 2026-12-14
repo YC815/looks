@@ -20,11 +20,13 @@ final class PhoneNewLookModel {
     var before: [URL] = []
     var after: [URL] = []
     var haldSaved = false
+    /// 預設名稱不跟現有 Look 重名（由畫面接上 Look 庫）。
+    var uniqueName: (String) -> String = { $0 }
 
     func reset() { look = nil; reference = nil; result = nil; report = nil; error = nil; warnings = []; busy = false }
 
     private func finish(_ look: Look, sample: SampleImage) async {
-        name = look.name
+        name = uniqueName(look.name)
         self.look = look
         result = await Task.detached { RenderEngine.shared.thumbnail(of: sample, look: look, edge: 560) }.value
     }
@@ -38,7 +40,8 @@ final class PhoneNewLookModel {
             return try? SimilarLook.fit(reference: image, name: base)
         }.value
         busy = false
-        guard let fitted else { error = "讀不懂這張"; return }
+        guard var fitted else { error = "讀不懂這張"; return }
+        fitted.name = "相近"
         await finish(fitted, sample: sample)
     }
 

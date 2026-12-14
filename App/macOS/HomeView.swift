@@ -15,7 +15,7 @@ struct HomeView: View {
                 Text("Looks").font(.system(size: 34, weight: .bold))
                 HStack(alignment: .top, spacing: 20) {
                     dropZone
-                    if let snap = model.unfinished { unfinishedCard(snap) }
+                    if !model.unfinished.isEmpty { unfinishedColumn }
                 }
                 .frame(height: 220)
                 VStack(alignment: .leading, spacing: 16) {
@@ -69,28 +69,37 @@ struct HomeView: View {
         .accessibilityIdentifier("home.drop")
     }
 
-    private func unfinishedCard(_ snap: SessionSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("未完成", systemImage: "clock.arrow.circlepath").font(.headline)
-                Spacer()
-                Button { model.discardUnfinished() } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
-                    .accessibilityLabel("捨棄").accessibilityIdentifier("home.discard")
+    /// 未完成的工作階段，最新的在前，最多 `SessionStore.limit` 個。
+    private var unfinishedColumn: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                ForEach(Array(model.unfinished.enumerated()), id: \.element.id) { i, snap in
+                    unfinishedCard(snap, index: i)
+                }
             }
-            Spacer()
-            Text("\(snap.photos.count) 張").font(.system(size: 30, weight: .semibold).monospacedDigit())
-            Text(snap.step.title).foregroundStyle(.secondary)
-            Button { model.resume() } label: {
-                Text("繼續").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent).controlSize(.large)
-            .accessibilityIdentifier("home.resume")
         }
-        .padding(20)
+        .scrollIndicators(.hidden)
         .frame(width: 260)
         .frame(maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 24).fill(.quaternary.opacity(0.5)))
+    }
+
+    private func unfinishedCard(_ snap: SessionSnapshot, index: Int) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(snap.photos.count) 張").font(.system(size: 22, weight: .semibold).monospacedDigit())
+                Text("\(snap.step.title)・\(snap.savedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh-Hant"))))")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button { model.resume(snap) } label: { Text("繼續") }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("home.resume.\(index)")
+            Button { model.discardUnfinished(snap.id) } label: { Image(systemName: "xmark") }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .accessibilityLabel("捨棄").accessibilityIdentifier("home.discard.\(index)")
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 20).fill(.quaternary.opacity(0.5)))
     }
 
     private var addTile: some View {

@@ -25,7 +25,7 @@ struct MixerTool: View {
                                           set: { session.mixerBand = $0; Haptics.snap(); session.pulseArea(hold: .milliseconds(1200)) }),
                        modified: modified)
             ParamPanel(key: "mixer", params: [
-                param(\.hue, "色相", "circle.hexagongrid", [prev, band.color, next]),
+                param(\.hue, "色相", "rainbow", [prev, band.color, next]),
                 param(\.saturation, "飽和", "drop", [Color(white: 0.5), band.color], "飽和度"),
                 param(\.luminance, "明度", "sun.max", [Color(white: 0.08), band.color, Color(white: 0.96)]),
             ])

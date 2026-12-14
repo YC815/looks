@@ -203,11 +203,11 @@ struct LookInspector: View {
     private var knobs: some View {
         VStack(spacing: 0) {
             LooksSlider(value: session.knobBinding(.strength), range: 0...100, label: .icon("dial.low"), title: "強度",
-                        format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: { if !$0 { session.endEditing() } })
+                        format: { "\(Int($0))%" }, resetTo: 100, onEditingChanged: session.editingChanged)
             LooksSlider(value: session.knobBinding(.warmth), label: .icon("thermometer.medium"), title: "冷暖",
-                        gradient: Tokens.Palette.temperature, onEditingChanged: { if !$0 { session.endEditing() } })
+                        gradient: Tokens.Palette.temperature, onEditingChanged: session.editingChanged)
             LooksSlider(value: session.knobBinding(.brightness), label: .icon("circle.lefthalf.filled"), title: "明暗",
-                        onEditingChanged: { if !$0 { session.endEditing() } })
+                        onEditingChanged: session.editingChanged)
         }
         .disabled(!session.knobsEnabled)
         .opacity(session.knobsEnabled ? 1 : 0.4)

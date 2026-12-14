@@ -37,7 +37,7 @@ struct MasksTool: View {
         .accessibilityElement(children: .contain).accessibilityIdentifier("panel.masks")
         .onAppear {
             if !available(session.maskKind) { session.maskKind = .linear }
-            if index == nil { select(session.maskKind) }
+            if index == nil { select(session.maskKind, pulse: false) }
         }
     }
 
@@ -74,7 +74,7 @@ struct MasksTool: View {
         .accessibilityIdentifier("mask.\(kind.rawValue)")
     }
 
-    private func select(_ kind: MaskKind) {
+    private func select(_ kind: MaskKind, pulse: Bool = true) {
         session.maskKind = kind
         Haptics.snap()
         if !session.activeLook.masks.contains(where: { $0.kind == kind }) {
@@ -89,7 +89,7 @@ struct MasksTool: View {
             }
             session.endEditing()
         }
-        session.pulseArea(hold: .milliseconds(1000))
+        if pulse { session.pulseArea(hold: .milliseconds(700)) }
     }
 
     private func remove(_ kind: MaskKind) {
@@ -132,7 +132,7 @@ struct MasksTool: View {
                     }),
                 range: range, title: "\(Self.names[kind] ?? "")\(full ?? name)", gradient: gradient, format: format,
                 resetTo: neutral * scale,
-                onEditingChanged: { if !$0 { session.endEditing() } }))
+                onEditingChanged: session.editingChanged))
         }
     }
 
@@ -150,7 +150,7 @@ struct MasksTool: View {
                         session.pulseArea(hold: .milliseconds(1000))
                     }),
                 range: 5...100, title: "放射大小", resetTo: 35,
-                onEditingChanged: { if !$0 { session.endEditing() } }))
+                onEditingChanged: session.editingChanged))
         }
     }
 }

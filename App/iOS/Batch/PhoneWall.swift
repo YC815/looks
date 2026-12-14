@@ -5,7 +5,7 @@ import LooksEngine
 struct PhoneWall: View {
     let session: EditSession
     @Environment(PhoneFlow.self) private var flow
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 3)
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 6), count: session.photos.count > 9 ? 4 : 3) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,7 +41,7 @@ struct PhoneWall: View {
             if let g = s.groupIndex {
                 LooksSlider(value: session.groupStrengthBinding(g), range: 0...100,
                             title: "\(s.title)強度", format: { "\(Int($0))%" }, resetTo: 100, showsValue: false,
-                            onEditingChanged: { if !$0 { session.endEditing() } })
+                            onEditingChanged: session.editingChanged)
             }
             Spacer(minLength: 0)
         }
@@ -101,11 +101,24 @@ struct PhoneRepStrip: View {
                 ForEach(session.representativeIDs, id: \.self) { id in
                     if let e = session.entry(id) { cell(e) }
                 }
+                if session.photos.count > session.representativeIDs.count { moreChip }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 3).padding(.vertical, 3)
         }
-        .scrollClipDisabled()
-        .frame(height: 44)
+        .frame(height: 50)
+    }
+
+    /// 其餘的照片在縮圖牆：點了打開縮圖牆。
+    private var moreChip: some View {
+        Button { withAnimation(Tokens.Motion.spring) { session.showWall = true } } label: {
+            Text("+\(session.photos.count - session.representativeIDs.count)")
+                .font(Tokens.Font.value).foregroundStyle(Tokens.Palette.textPrimary)
+                .frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.1)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("其餘 \(session.photos.count - session.representativeIDs.count) 張").accessibilityIdentifier("rep.more")
     }
 
     private func cell(_ e: PhotoEntry) -> some View {
