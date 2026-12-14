@@ -149,7 +149,10 @@ struct BuiltinLooksTests {
         #expect(PixelOps.darkChromaLimited(new: 0.2, old: 0.05, lightness: 0.3) < 0.065)
         #expect(PixelOps.darkChromaLimited(new: 0.2, old: 0.05, lightness: 0.8) == 0.2)
         #expect(PixelOps.darkChromaLimited(new: 0.2, old: 0.06, lightness: 0.25) <= 0.06 + 1e-6)
-        #expect(PixelOps.darkChromaLimited(new: 0.3, old: 0.15, lightness: 0.25) == 0.3, "深而飽和的顏色是內容，照常放大")
+        #expect(PixelOps.darkChromaLimited(new: 0.4, old: 0.25, lightness: 0.25) == 0.4, "深而飽和的顏色是內容，照常放大")
+        // 連套三次（鮮豔度、混色器、再一次）也不會連乘：IMG_1087 的輪框（L 0.4、彩度 0.05）曾被放大 1.39 倍變成飽和藍。
+        let thrice = (0..<3).reduce(Float(0.05)) { c, _ in PixelOps.darkChromaLimited(new: c * 1.3, old: c, lightness: 0.4) }
+        #expect(thrice <= 0.05 + 1e-6)
         #expect(PixelOps.darkChromaLimited(new: 0.01, old: 0.05, lightness: 0.2) == 0.01)
     }
 

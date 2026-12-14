@@ -174,16 +174,16 @@ enum PixelOps {
         return PipelineColor.smoothstep(0.02 + 0.015 * dark, 0.07 + 0.02 * dark, c)
     }
 
-    /// 暗處放大彩度的天花板：深色物體邊緣那一點色偏（例如輪胎邊的淡藍）被鮮豔度或混色器放大時，
-    /// 放大後的彩度不能超過 `0.03 + 0.2·smoothstep(0.2, 0.6, L)`（L=0.3 約 0.04、L=0.6 約 0.23）。
-    /// 只管「低彩度」的像素：原彩度 0.06 以下全權重、0.12 以上不管（深而飽和的顏色是內容，照常調）。
-    /// 原本就比天花板高的像素不被壓低；減彩度（new < old）不受影響。
+    /// 中暗處低彩度像素的彩度放大上限：深色物體（輪胎、輪框、柏油）帶的那一點色偏多半是天空光，
+    /// 被鮮豔度或混色器放大會變成看得見的顏色（IMG_1087 的輪框變飽和藍）。
+    /// 這類像素的彩度不放大。不設「最多幾倍」是因為鮮豔度、混色器各自套一次會連乘（各 1.15 倍連乘飽和度後實測 1.39 倍）。
+    /// 權重 = 暗（L 0.45 以下全權重、0.65 以上不管）× 低彩度（原彩度 0.12 以下全權重、0.22 以上不管）。
+    /// 深而飽和的顏色是內容，照常調；減彩度（new < old）不受影響。
     static func darkChromaLimited(new: Float, old: Float, lightness l: Float) -> Float {
         guard new > old else { return new }
-        let ceiling = 0.03 + 0.2 * PipelineColor.smoothstep(0.2, 0.6, l)
-        let limited = min(new, max(old, ceiling))
-        let applies = 1 - PipelineColor.smoothstep(0.06, 0.12, old)
-        return new + (limited - new) * applies
+        let dark = 1 - PipelineColor.smoothstep(0.45, 0.65, l)
+        let lowChroma = 1 - PipelineColor.smoothstep(0.12, 0.22, old)
+        return new + (old - new) * dark * lowChroma
     }
 
     static func mixer(_ mixer: ColorMixer) -> PixelFunc? { mixerLab(mixer).map(labOp) }
