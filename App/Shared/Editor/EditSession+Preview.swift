@@ -56,7 +56,7 @@ extension EditSession {
         let caches = renderCache(for: e.id)
         let req = RenderRequest(
             photoID: e.id, proxy: proxy, masks: e.analysis?.masks ?? .none, params: params(for: e.id),
-            wantOriginal: (step == .correction || holdMode == .original) && !alreadyHaveOriginal,
+            wantOriginal: (step != .export || holdMode == .original) && !alreadyHaveOriginal,   // 步驟二先備好，⇧\ 一按就有
             wantNoLook: holdMode == .noLook,
             overlay: overlayKind, draft: draft, cache: caches.main, overlayCache: caches.overlay)
         if draft { scheduleSettle() }

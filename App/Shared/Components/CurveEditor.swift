@@ -153,31 +153,48 @@ struct CurveEditor: View {
 
     // MARK: 框
 
+    /// 手勢區比畫出來的方框每邊多 `handleInset` 點：兩個端點正好在方框的角上，
+    /// 沒有這圈緣，點的外半邊按下去不屬於任何東西（獨立測試：端點拖不動）。
+    private var inset: CGFloat { CurveMath.handleInset }
+
     private var box: some View {
         GeometryReader { geo in
-            let size = geo.size
-            ZStack {
-                RoundedRectangle(cornerRadius: Tokens.Radius.m)
-                    .fill(Tokens.Palette.surface)
-                CurveCanvas(points: points, histogram: histograms[channel], channel: channel,
-                            probeX: probeX, dimmedDelete: pendingDelete)
-                ForEach(Array(points.enumerated()), id: \.offset) { i, p in
-                    pointHandle(i, p, size: size)
+            let outer = geo.size
+            let size = CGSize(width: max(outer.width - 2 * inset, 1), height: max(outer.height - 2 * inset, 1))
+            ZStack(alignment: .topLeading) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: Tokens.Radius.m)
+                        .fill(Tokens.Palette.surface)
+                    CurveCanvas(points: points, histogram: histograms[channel], channel: channel,
+                                probeX: probeX, dimmedDelete: pendingDelete)
                 }
-                if wide, let i = draggingIndex, points.indices.contains(i), let f = finger {
-                    loupe(points[i], finger: f, size: size)
+                .frame(width: size.width, height: size.height)
+                .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.m))
+                .overlay(RoundedRectangle(cornerRadius: Tokens.Radius.m).stroke(Tokens.Palette.hairline, lineWidth: 1))
+                .offset(x: inset, y: inset)
+                // 控制點不裁切：角上的端點要完整畫出來。
+                ZStack {
+                    ForEach(Array(points.enumerated()), id: \.offset) { i, p in
+                        pointHandle(i, p, size: size)
+                    }
+                    if wide, let i = draggingIndex, points.indices.contains(i), let f = finger {
+                        loupe(points[i], finger: f, size: size)
+                    }
                 }
+                .frame(width: size.width, height: size.height)
+                .offset(x: inset, y: inset)
             }
-            .coordinateSpace(name: "curveBox")
-            .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.m))
-            .overlay(RoundedRectangle(cornerRadius: Tokens.Radius.m).stroke(Tokens.Palette.hairline, lineWidth: 1))
+            .frame(width: outer.width, height: outer.height, alignment: .topLeading)
             .contentShape(Rectangle())
             .gesture(editGesture(size: size))
             .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { v in
-                if let i = nearestPoint(to: v.location, size: size) { removeOrReset(i) }
+                if let i = nearestPoint(to: inBox(v.location), size: size) { removeOrReset(i) }
             })
         }
     }
+
+    /// 手勢座標（含外圈）→ 方框座標。
+    private func inBox(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - inset, y: p.y - inset) }
 
     private func position(_ p: CurvePoint, in size: CGSize) -> CGPoint {
         CGPoint(x: p.x * size.width, y: (1 - p.y) * size.height)
@@ -206,10 +223,7 @@ struct CurveEditor: View {
 
     /// 離點最近、且在觸控半徑內的控制點。
     private func nearestPoint(to loc: CGPoint, size: CGSize) -> Int? {
-        let hit = points.enumerated().map { ($0.offset, hypot(position($0.element, in: size).x - loc.x, position($0.element, in: size).y - loc.y)) }
-            .min { $0.1 < $1.1 }
-        guard let hit, hit.1 <= Tokens.Size.touch / 2 else { return nil }
-        return hit.0
+        CurveMath.nearestPoint(points, to: loc, size: size, radius: Tokens.Size.touch / 2)
     }
 
     private func normalized(_ loc: CGPoint, size: CGSize) -> CurvePoint {
@@ -249,10 +263,11 @@ struct CurveEditor: View {
     private func editGesture(size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { g in
-                finger = g.location
-                if draggingIndex == nil { onEditingChanged(true); beginDrag(at: g.startLocation, size: size) }
+                let location = inBox(g.location)
+                finger = location
+                if draggingIndex == nil { onEditingChanged(true); beginDrag(at: inBox(g.startLocation), size: size) }
                 if let i = draggingIndex {
-                    drag(index: i, to: CGPoint(x: g.location.x + grabOffset.width, y: g.location.y + grabOffset.height), size: size)
+                    drag(index: i, to: CGPoint(x: location.x + grabOffset.width, y: location.y + grabOffset.height), size: size)
                 }
             }
             .onEnded { _ in
@@ -271,7 +286,9 @@ struct CurveEditor: View {
             return
         }
         grabOffset = .zero
-        guard let r = CurveMath.inserted(points, at: normalized(start, size: size)) else { return }
+        // 外圈只為了按得到角上的端點；在外圈空白處按下不加點。
+        guard start.x >= 0, start.x <= size.width, start.y >= 0, start.y <= size.height,
+              let r = CurveMath.inserted(points, at: normalized(start, size: size)) else { return }
         commit(r.points)
         draggingIndex = r.index
         Haptics.snap()

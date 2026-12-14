@@ -132,6 +132,27 @@ struct BuiltinLooksTests {
         }
     }
 
+    /// 回歸（獨立測試：清透把輪胎邊緣、前叉的淡藍染成明顯藍紫）：有一點藍、但不算中性的深色，
+    /// 鮮豔度與混色器藍色帶不能把彩度放大超過暗處天花板（`darkChromaLimited`）。
+    @Test func slightlyBlueDarkEdgesAreNotTurnedPurple() {
+        let edges: [Patch] = [(30, 34, 52), (38, 44, 66), (44, 50, 76), (26, 30, 48), (34, 36, 58)]
+        let before = render(.neutral, chart: edges).map(oklabChroma)
+        let clean = BuiltinLooks.all.first { $0.name == "清透" }!
+        let after = render(clean, chart: edges).map(oklabChroma)
+        for (k, (b, a)) in zip(before, after).enumerated() {
+            #expect(a <= b * 1.25 + 0.002, "清透 暗藍邊緣 \(edges[k])：彩度 \(b) → \(a)")
+        }
+    }
+
+    /// 暗處天花板本身：減彩度不受限、亮處不限、原本就高的不被壓低。
+    @Test func darkChromaLimitIsOnlyAnUpperBoundForBoostedDarks() {
+        #expect(PixelOps.darkChromaLimited(new: 0.2, old: 0.05, lightness: 0.3) < 0.065)
+        #expect(PixelOps.darkChromaLimited(new: 0.2, old: 0.05, lightness: 0.8) == 0.2)
+        #expect(PixelOps.darkChromaLimited(new: 0.2, old: 0.06, lightness: 0.25) <= 0.06 + 1e-6)
+        #expect(PixelOps.darkChromaLimited(new: 0.3, old: 0.15, lightness: 0.25) == 0.3, "深而飽和的顏色是內容，照常放大")
+        #expect(PixelOps.darkChromaLimited(new: 0.01, old: 0.05, lightness: 0.2) == 0.01)
+    }
+
     /// 黃金圖：程式產生的色卡，每個 Look 套 100% 後的色塊中心值與 Fixtures 比對。
     /// 質感（顆粒、暗角）依空間與隨機，另外不入黃金圖。重新產生：`UPDATE_GOLDEN=1 swift test --filter golden`。
     @Test func goldenChartMatchesFixture() throws {

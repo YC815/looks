@@ -53,7 +53,7 @@ struct EditorView: View {
         let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if key == Key.backslash {
             switch phase {
-            case .down: session.holdMode = (session.step == .look && !mods.contains(.shift)) ? .noLook : .original
+            case .down: session.holdMode = HoldMode.forBackslash(step: session.step, shift: mods.contains(.shift))
             case .up: session.holdMode = .none
             case .repeating: break
             }
@@ -127,7 +127,13 @@ struct EditorToolbar: ToolbarContent {
                 .accessibilityLabel("首頁")
                 .accessibilityIdentifier("toolbar.home")
         }
-        ToolbarItem(placement: .principal) { StepIndicator(session: session) }
+        // 三顆各自一個工具列項目：包在同一個項目裡時，從首頁「繼續」後再建的工具列，
+        // 三顆鈕的無障礙名稱會全變成第一顆的。
+        ToolbarItemGroup(placement: .principal) {
+            StepButton(session: session, step: .correction)
+            StepButton(session: session, step: .look)
+            StepButton(session: session, step: .export)
+        }
         ToolbarItemGroup(placement: .primaryAction) {
             Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                 .disabled(!session.history.canUndo)
@@ -160,35 +166,30 @@ struct EditorToolbar: ToolbarContent {
     }
 }
 
-struct StepIndicator: View {
+/// 一個步驟鈕。三顆各自一個型別實例、各自帶自己的無障礙標籤。
+struct StepButton: View {
     let session: EditSession
+    let step: EditStep
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(EditStep.allCases) { step in
-                Button { session.step = step } label: {
-                    HStack(spacing: 6) {
-                        Text("\(step.index + 1)").font(.system(size: 11, weight: .bold).monospacedDigit())
-                            .frame(width: 18, height: 18)
-                            .background(Circle().fill(session.step == step ? Color.black.opacity(0.15) : Color.white.opacity(0.12)))
-                        Text(step.title).font(.system(size: 13, weight: .semibold))
-                    }
-                    .foregroundStyle(session.step == step ? Color.black : Tokens.Palette.textSecondary)
-                    .padding(.horizontal, 12).padding(.vertical, 5)
-                    .background { if session.step == step { Capsule().fill(Tokens.Palette.fill) } }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(step.title)
-                .accessibilityAddTraits(session.step == step ? .isSelected : [])
-                .accessibilityIdentifier("step.\(step.rawValue)")
-                if step != .export {
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Tokens.Palette.textTertiary)
-                }
+        let selected = session.step == step
+        Button { session.step = step } label: {
+            HStack(spacing: 6) {
+                Text("\(step.index + 1)").font(.system(size: 11, weight: .bold).monospacedDigit())
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(selected ? Color.black.opacity(0.15) : Color.white.opacity(0.12)))
+                Text(step.title).font(.system(size: 13, weight: .semibold))
             }
+            .foregroundStyle(selected ? Color.black : Tokens.Palette.textSecondary)
+            .padding(.horizontal, 12).padding(.vertical, 5)
+            .background { if selected { Capsule().fill(Tokens.Palette.fill) } }
+            .contentShape(Capsule())
         }
-        .animation(Tokens.Motion.fade, value: session.step)
+        .buttonStyle(.plain)
+        .accessibilityLabel(step.title)
+        .accessibilityValue(selected ? "已選" : "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("step.\(step.rawValue)")
     }
 }
 

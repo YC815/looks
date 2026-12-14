@@ -104,17 +104,34 @@ struct ExportInspector: View {
         return dirs.sorted().map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
+    /// 整列是按鈕：點了選別的資料夾（選過之後之後都寫到那裡）。存檔中不能改。
     private var destination: some View {
         let dirs = destinationDirs
-        return VStack(alignment: .leading, spacing: 6) {
-            Label(dirs.count == 1 ? dirs[0].lastPathComponent : "Looks", systemImage: "folder")
-                .font(.system(size: 15, weight: .medium))
-            ForEach(dirs.prefix(3), id: \.self) { d in
-                Text((d.path as NSString).abbreviatingWithTildeInPath).font(Tokens.Font.caption)
-                    .foregroundStyle(Tokens.Palette.textTertiary).lineLimit(1).truncationMode(.head)
+        let title = dirs.count == 1 ? dirs[0].lastPathComponent : "Looks"
+        return Button { session.chooseExportFolder() } label: {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(title, systemImage: "folder")
+                        .font(.system(size: 15, weight: .medium))
+                    ForEach(dirs.prefix(3), id: \.self) { d in
+                        Text((d.path as NSString).abbreviatingWithTildeInPath).font(Tokens.Font.caption)
+                            .foregroundStyle(Tokens.Palette.textTertiary).lineLimit(1).truncationMode(.head)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Tokens.Palette.textTertiary).padding(.top, 4)
             }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Tokens.Radius.m).fill(.quaternary.opacity(0.4)))
+            .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .disabled(job?.isRunning == true)
+        .accessibilityLabel("存檔位置")
+        .accessibilityValue(dirs.map { ($0.path as NSString).abbreviatingWithTildeInPath }.joined(separator: "、"))
+        .accessibilityHint("選擇別的資料夾")
         .accessibilityIdentifier("export.destination")
     }
 

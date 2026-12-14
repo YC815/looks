@@ -309,16 +309,32 @@ final class EditCoreTests: XCTestCase {
         XCTAssertTrue(CGImageDestinationFinalize(dest))
     }
 
-    /// 取消存檔：這次新寫出的檔刪掉、狀態回到待存；先前就存在的不動；沒輪到的不寫。
-    func testCancelExportRemovesOnlyFilesWrittenThisRun() async throws {
+    private func exportSession(count: Int = 3) throws -> (EditSession, src: URL, out: URL) {
         let src = tempDir(), out = tempDir()
-        let urls = try (0..<3).map { i -> URL in
+        let urls = try (0..<count).map { i -> URL in
             let u = src.appendingPathComponent("p\(i).jpg")
             try writeJPEG(u)
             return u
         }
         let s = EditSession(urls: urls, library: LookLibrary(directory: tempDir()))
         for e in s.photos { e.status = .ready }
+        return (s, src, out)
+    }
+
+    private func waitUntilStopped(_ job: ExportJob) async throws {
+        for _ in 0..<400 {
+            if !job.isRunning && (job.doneCount > 0 || job.wasCancelled || !job.failedIDs.isEmpty) { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    private func visibleFiles(_ dir: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).sorted()
+    }
+
+    /// 取消存檔：目的地裡原有的檔案原封不動，沒有任何新檔、暫存檔；狀態全部回到待存。
+    func testCancelExportLeavesDestinationUntouched() async throws {
+        let (s, _, out) = try exportSession()
         let job = s.makeExportJob(directory: out)
         let old = job.items[0].output
         try Data("old".utf8).write(to: old)
@@ -328,14 +344,50 @@ final class EditCoreTests: XCTestCase {
             if finished == 2 { job.stop() }
         }
         job.start()
-        for _ in 0..<200 where job.isRunning || finished == 0 { try await Task.sleep(for: .milliseconds(50)) }
-        let fm = FileManager.default
+        try await waitUntilStopped(job)
         XCTAssertFalse(job.isRunning)
-        XCTAssertTrue(fm.fileExists(atPath: old.path), "先前就存在的檔不能刪")
-        XCTAssertFalse(fm.fileExists(atPath: job.items[1].output.path), "這次寫出的要刪")
-        XCTAssertFalse(fm.fileExists(atPath: job.items[2].output.path))
-        XCTAssertEqual(job.statuses[job.items[1].id], .pending)
-        XCTAssertEqual(job.statuses[job.items[0].id], .done)
+        XCTAssertEqual(try Data(contentsOf: old), Data("old".utf8), "原有的檔案不能被動到")
+        XCTAssertEqual(visibleFiles(out), [old.lastPathComponent], "不能留下新檔或暫存資料夾")
+        XCTAssertTrue(job.items.allSatisfy { job.statuses[$0.id] == .pending })
+        XCTAssertFalse(job.isFinished)
+    }
+
+    /// 整批成功：才一次換進正式檔名，舊檔被替換，暫存資料夾清掉。
+    func testExportReplacesExistingFilesOnlyAfterEverythingSucceeded() async throws {
+        let (s, _, out) = try exportSession()
+        let job = s.makeExportJob(directory: out)
+        let old = job.items[0].output
+        try Data("old".utf8).write(to: old)
+        var oldDuringRun: Data?
+        job.beforeCommit = { oldDuringRun = try? Data(contentsOf: old) }
+        job.start()
+        for _ in 0..<400 where !job.isFinished { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(job.isFinished)
+        XCTAssertEqual(oldDuringRun, Data("old".utf8), "寫完每一張之前，舊檔都還在")
+        XCTAssertGreaterThan(try Data(contentsOf: old).count, 3, "成功後舊檔被換成新輸出")
+        XCTAssertEqual(visibleFiles(out), job.items.map { $0.output.lastPathComponent }.sorted())
+    }
+
+    /// 有一張失敗：不換任何檔（舊檔不動）；修好後重試，整批才一起換。
+    func testFailedItemBlocksCommitUntilRetrySucceeds() async throws {
+        let (s, src, out) = try exportSession()
+        let job = s.makeExportJob(directory: out)
+        let old = job.items[0].output
+        try Data("old".utf8).write(to: old)
+        let victim = src.appendingPathComponent("p1.jpg")
+        let backup = src.appendingPathComponent("p1.bak")
+        try FileManager.default.moveItem(at: victim, to: backup)
+        job.start()
+        try await waitUntilStopped(job)
+        XCTAssertEqual(job.failedIDs.count, 1)
+        XCTAssertEqual(try Data(contentsOf: old), Data("old".utf8), "有失敗時舊檔不動")
+        XCTAssertFalse(job.isFinished)
+        try FileManager.default.moveItem(at: backup, to: victim)
+        job.retryFailed()
+        for _ in 0..<400 where !job.isFinished { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(job.isFinished)
+        XCTAssertGreaterThan(try Data(contentsOf: old).count, 3)
+        XCTAssertEqual(visibleFiles(out), job.items.map { $0.output.lastPathComponent }.sorted())
     }
 
     func testChosenExportFolderIsRemembered() {

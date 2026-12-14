@@ -6,7 +6,14 @@ import SwiftUI
 
 enum Knob { case strength, warmth, brightness }
 
-enum HoldMode { case none, noLook, original }
+enum HoldMode {
+    case none, noLook, original
+
+    /// 按住 `\`：步驟二看沒套 Look，其他步驟看原圖；加按 ⇧ 一律看原圖。
+    static func forBackslash(step: EditStep, shift: Bool) -> HoldMode {
+        step == .look && !shift ? .noLook : .original
+    }
+}
 
 /// 「全部／這張」：目前這次操作改誰。
 enum EditScopeMode: Equatable { case all, this }

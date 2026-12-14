@@ -7,7 +7,7 @@ public enum HaldCLUT {
     public enum Issue: Equatable, Sendable {
         /// 圖不是標準邊長，被縮放過；已重取樣回標準尺寸，精度會下降。
         case scaled(from: Int, expected: Int)
-        /// 角落不是黑與白，圖被裁切過。
+        /// 像素排列和標準色卡錯位（每列的「換列」落差不在列尾），圖被裁切或位移過。
         case cropped
         /// 相鄰格點的二階差分過大：被加了顆粒或雜訊。
         case noisy
@@ -63,8 +63,7 @@ public enum HaldCLUT {
         var issues: [Issue] = []
         if w != expected { issues.append(.scaled(from: w, expected: expected)) }
         let grid = try PixelGrid.render(image, width: expected, height: expected)
-        let first = grid.pixel(0), last = grid.pixel(expected * expected - 1)
-        if first.max() > 0.2 || last.min() < 0.8 { issues.append(.cropped) }
+        if isMisaligned(grid, n: n) { issues.append(.cropped) }
 
         let lut = CubeLUT(title: "Hald", size: n, data: grid.rgb)
         if roughness(lut) > noiseThreshold {
@@ -73,6 +72,28 @@ public enum HaldCLUT {
             issues.append(.spatialDistortion)
         }
         return Extraction(lut: n == outputSize ? lut : lut.resampled(to: outputSize), issues: issues)
+    }
+
+    /// 色卡每 n 個像素是一列（紅軸從 0 走到 1），列尾接下一列開頭時各通道會大幅回落。
+    /// 沒被動過位置的圖，每一列最大的回落一定出現在列尾；裁切、位移後回落會落在別的位置。
+    /// 只看排列，不看顏色：套了任何 Look（黑點抬高、白點變色、色偏）的色卡都照樣判得對。
+    /// 回落太淺（整張幾乎沒有列尾落差，例如被壓成單色）的圖判斷不了，當作沒問題。
+    static func isMisaligned(_ grid: PixelGrid, n: Int) -> Bool {
+        let rows = grid.width * grid.height / n
+        var measurable = 0, aligned = 0
+        for row in 0..<(rows - 1) {
+            var worst: Float = 0, at = 0
+            for k in 0..<n {
+                let a = grid.pixel(row * n + k), b = grid.pixel(row * n + k + 1)
+                let drop = (b - a).sum()
+                if drop < worst { worst = drop; at = k }
+            }
+            guard worst < -0.3 else { continue }
+            measurable += 1
+            if at == n - 1 { aligned += 1 }
+        }
+        guard measurable >= max(16, rows / 4) else { return false }
+        return Double(aligned) / Double(measurable) < 0.8
     }
 
     /// 沿紅軸（相鄰像素）二階差分絕對值的 99 分位。

@@ -79,26 +79,29 @@ struct HomeView: View {
             }
         }
         .scrollIndicators(.hidden)
-        .frame(width: 260)
+        .frame(width: 320)
         .frame(maxHeight: .infinity)
     }
 
     private func unfinishedCard(_ snap: SessionSnapshot, index: Int) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("\(snap.photos.count) 張").font(.system(size: 22, weight: .semibold).monospacedDigit())
-                Text("\(snap.step.title)・\(snap.savedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh-Hant"))))")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        VStack(alignment: .leading, spacing: 10) {
+            SnapshotThumbs(snapshot: snap, count: 3, height: 52)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(snap.photos.count) 張").font(.system(size: 20, weight: .semibold).monospacedDigit())
+                    Text(SnapshotSummary.detail(snap, library: model.library))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Button { model.resume(snap) } label: { Text("繼續") }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("home.resume.\(index)")
+                Button { model.discardUnfinished(snap.id) } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .accessibilityLabel("捨棄").accessibilityIdentifier("home.discard.\(index)")
             }
-            Spacer(minLength: 0)
-            Button { model.resume(snap) } label: { Text("繼續") }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("home.resume.\(index)")
-            Button { model.discardUnfinished(snap.id) } label: { Image(systemName: "xmark") }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
-                .accessibilityLabel("捨棄").accessibilityIdentifier("home.discard.\(index)")
         }
-        .padding(14)
+        .padding(12)
         .background(RoundedRectangle(cornerRadius: 20).fill(.quaternary.opacity(0.5)))
     }
 

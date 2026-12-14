@@ -106,7 +106,9 @@ enum PixelOps {
             let low = (1 - PipelineColor.smoothstep(0, 0.25, lch.y)) * neutralGuard(chroma: lch.y, lightness: lch.x)
             let skin = 1 - 0.5 * (PipelineColor.smoothstep(15, 30, lch.z) - PipelineColor.smoothstep(75, 90, lch.z))
             let k = max(1 + v * low * skin, 0)
-            return RGB(lab.x, lab.y * k, lab.z * k)
+            let c = darkChromaLimited(new: lch.y * k, old: lch.y, lightness: lch.x)
+            let s = lch.y > 1e-6 ? c / lch.y : k
+            return RGB(lab.x, lab.y * s, lab.z * s)
         }
     }
 
@@ -172,6 +174,18 @@ enum PixelOps {
         return PipelineColor.smoothstep(0.02 + 0.015 * dark, 0.07 + 0.02 * dark, c)
     }
 
+    /// 暗處放大彩度的天花板：深色物體邊緣那一點色偏（例如輪胎邊的淡藍）被鮮豔度或混色器放大時，
+    /// 放大後的彩度不能超過 `0.03 + 0.2·smoothstep(0.2, 0.6, L)`（L=0.3 約 0.04、L=0.6 約 0.23）。
+    /// 只管「低彩度」的像素：原彩度 0.06 以下全權重、0.12 以上不管（深而飽和的顏色是內容，照常調）。
+    /// 原本就比天花板高的像素不被壓低；減彩度（new < old）不受影響。
+    static func darkChromaLimited(new: Float, old: Float, lightness l: Float) -> Float {
+        guard new > old else { return new }
+        let ceiling = 0.03 + 0.2 * PipelineColor.smoothstep(0.2, 0.6, l)
+        let limited = min(new, max(old, ceiling))
+        let applies = 1 - PipelineColor.smoothstep(0.06, 0.12, old)
+        return new + (limited - new) * applies
+    }
+
     static func mixer(_ mixer: ColorMixer) -> PixelFunc? { mixerLab(mixer).map(labOp) }
     static func mixerLab(_ mixer: ColorMixer) -> LabFunc? {
         let bands = [mixer.red, mixer.orange, mixer.yellow, mixer.green,
@@ -185,7 +199,8 @@ enum PixelOps {
             let w = bandWeights(hue: lch.z) * neutralGuard(chroma: lch.y, lightness: lch.x)
             let dh = (w * hue).sum(), ds = (w * satur).sum(), dl = (w * lum).sum()
             if dh == 0 && ds == 0 && dl == 0 { return lab }
-            let out = RGB(lch.x + dl, lch.y * max(1 + ds, 0), lch.z + dh)
+            let c = darkChromaLimited(new: lch.y * max(1 + ds, 0), old: lch.y, lightness: lch.x)
+            let out = RGB(lch.x + dl, c, lch.z + dh)
             return PipelineColor.lchToLab(out)
         }
     }

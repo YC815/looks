@@ -28,6 +28,10 @@ final class CancelFlag: @unchecked Sendable {
 }
 
 /// 逐張全尺寸渲染成 HEIC。可取消、可重試失敗的。
+///
+/// 純寫檔（Mac）時先寫到目的地旁的暫存資料夾，整批都成功才逐一換進正式檔名：
+/// 取消或失敗時，目的地裡原有的檔案原封不動，也不會有新舊混雜。
+/// 有 `deliver`（手機：存進相簿）時沒有「覆寫」這回事，維持逐張寫出、逐張交付。
 @MainActor
 @Observable
 final class ExportJob {
@@ -47,16 +51,23 @@ final class ExportJob {
     private(set) var statuses: [UUID: Status]
     private(set) var isRunning = false
     private(set) var wasCancelled = false
+    /// 暫存檔已全部換進正式檔名。
+    private(set) var isCommitted = false
     /// `authorize` 回傳 false（手機：沒有相簿權限）。
     private(set) var permissionDenied = false
     /// 開始前的檢查。回傳 false 就不寫任何檔。
     @ObservationIgnored var authorize: (@Sendable () async -> Bool)?
     /// 每張寫完（含失敗）、狀態更新之後呼叫。測試用，可在這裡取消。
     @ObservationIgnored var afterItem: (@MainActor (Item) -> Void)?
+    /// 換檔前呼叫（所有暫存檔都已寫好）。測試用。
+    @ObservationIgnored var beforeCommit: (@MainActor () -> Void)?
     /// 寫出一張之後的收尾（手機：存進相簿）。拋錯就算這張失敗。
     @ObservationIgnored var deliver: (@Sendable (Item) async throws -> Void)?
     @ObservationIgnored private var cancel = CancelFlag()
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private let jobID = UUID()
+    /// 已寫好、還沒換進正式檔名的暫存檔。
+    @ObservationIgnored private var staged: [UUID: URL] = [:]
 
     init(items: [Item], snapshot: EditState? = nil) {
         self.items = items
@@ -66,7 +77,9 @@ final class ExportJob {
 
     var doneCount: Int { statuses.values.filter { $0 == .done }.count }
     var failedIDs: [UUID] { items.map(\.id).filter { if case .failed = statuses[$0] { true } else { false } } }
-    var isFinished: Bool { !isRunning && statuses.values.allSatisfy { $0 == .done } }
+    var isFinished: Bool {
+        !isRunning && statuses.values.allSatisfy { $0 == .done } && (deliver != nil || isCommitted)
+    }
     var progress: Double { items.isEmpty ? 1 : Double(doneCount) / Double(items.count) }
 
     func start() { run(items.filter { statuses[$0.id] != .done }) }
@@ -81,6 +94,24 @@ final class ExportJob {
         wasCancelled = true
     }
 
+    /// 丟掉還沒換檔的暫存檔（工作被新的取代、或放棄重試時）。
+    func discard() {
+        removeStaged()
+    }
+
+    private func stagingURL(for item: Item) -> URL {
+        item.output.deletingLastPathComponent()
+            .appendingPathComponent(".looks-staging-\(jobID.uuidString.prefix(8))", isDirectory: true)
+            .appendingPathComponent(item.output.lastPathComponent)
+    }
+
+    private func removeStaged() {
+        let fm = FileManager.default
+        for url in staged.values { try? fm.removeItem(at: url) }
+        for item in items { try? fm.removeItem(at: stagingURL(for: item).deletingLastPathComponent()) }
+        staged = [:]
+    }
+
     private func run(_ list: [Item]) {
         guard !isRunning, !list.isEmpty else { return }
         isRunning = true
@@ -89,30 +120,28 @@ final class ExportJob {
         cancel = CancelFlag()
         let flag = cancel
         let authorize = authorize, deliver = deliver
+        let staging = deliver == nil
+        let targets = Dictionary(uniqueKeysWithValues: list.map { ($0.id, staging ? stagingURL(for: $0) : $0.output) })
         for item in list { statuses[item.id] = .pending }
         task = Task.detached(priority: .userInitiated) { [weak self] in
             if let authorize, !(await authorize()) {
                 await self?.deny()
                 return
             }
-            // 這一次新寫出的檔（原本就不存在的）。取消時刪掉，不動先前就在的。
-            var fresh: [(id: UUID, url: URL)] = []
             for item in list {
                 if flag.isSet { break }
                 await self?.set(item.id, .running)
-                let existed = FileManager.default.fileExists(atPath: item.output.path)
-                var result = Self.export(item)
+                var written = item
+                written.output = targets[item.id] ?? item.output
+                var result = Self.export(written)
                 if result == .done, let deliver {
                     do { try await deliver(item) } catch { result = .failed("\(error)") }
                 }
-                if !existed, FileManager.default.fileExists(atPath: item.output.path) { fresh.append((item.id, item.output)) }
+                if staging, result == .done { await self?.stage(item.id, written.output) }
                 await self?.set(item.id, result)
                 await self?.afterItem?(item)
             }
-            // 已交給 `deliver`（手機存進相簿）的不收回；只有純寫檔的 Mac 版取消時清掉這次寫的檔。
-            let discarded = flag.isSet && deliver == nil ? fresh : []
-            for f in discarded { try? FileManager.default.removeItem(at: f.url) }
-            await self?.finish(reset: discarded.map(\.id))
+            await self?.finish(cancelled: flag.isSet, staging: staging)
         }
     }
 
@@ -121,9 +150,40 @@ final class ExportJob {
     private func deny() { permissionDenied = true; isRunning = false }
 
     private func set(_ id: UUID, _ s: Status) { statuses[id] = s }
-    private func finish(reset: [UUID] = []) {
-        for id in reset { statuses[id] = .pending }
-        isRunning = false
+    private func stage(_ id: UUID, _ url: URL) { staged[id] = url }
+
+    private func finish(cancelled: Bool, staging: Bool) {
+        defer { isRunning = false }
+        guard staging else { return }
+        if cancelled {
+            // 取消：暫存檔全丟，狀態全部回到待存；目的地裡原有的檔案沒被碰過。
+            removeStaged()
+            for item in items { statuses[item.id] = .pending }
+            return
+        }
+        guard items.allSatisfy({ statuses[$0.id] == .done }) else { return }   // 有失敗的：留著暫存檔等重試
+        beforeCommit?()
+        commit()
+    }
+
+    /// 整批都寫好了：逐一把暫存檔換進正式檔名（已存在的原子性替換）。
+    private func commit() {
+        let fm = FileManager.default
+        for item in items {
+            guard let temp = staged[item.id] else { continue }
+            do {
+                if fm.fileExists(atPath: item.output.path) {
+                    _ = try fm.replaceItemAt(item.output, withItemAt: temp)
+                } else {
+                    try fm.moveItem(at: temp, to: item.output)
+                }
+                staged[item.id] = nil
+            } catch {
+                statuses[item.id] = .failed("\(error)")
+            }
+        }
+        isCommitted = failedIDs.isEmpty
+        if isCommitted { removeStaged() }
     }
 
     nonisolated static func export(_ item: Item) -> Status {
@@ -167,6 +227,7 @@ extension EditSession {
         if let directory { exportDirectory = directory }
         let job = makeExportJob(directory: directory ?? exportDirectory)
         configure(job)
+        export?.discard()
         export = job
         job.start()
     }

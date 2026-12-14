@@ -44,6 +44,12 @@ struct RootView: View {
 }
 
 extension EditSession {
+    /// 存檔頁的目的地列：只選資料夾，不開始存。之後按「存」才寫到那裡。
+    func chooseExportFolder() {
+        guard let folder = FilePicker.chooseFolder() else { return }
+        exportDirectory = folder
+    }
+
     func exportToChosenFolder() {
         guard let folder = FilePicker.chooseFolder() else { return }
         step = .export

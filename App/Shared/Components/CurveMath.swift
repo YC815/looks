@@ -74,6 +74,18 @@ enum CurveMath {
         }
     }
 
+    /// 手勢區比方框每邊多出的圈，端點在方框角上，外半邊也要按得到。
+    static let handleInset: CGFloat = 16
+
+    /// 方框座標（左上為原點）裡，離 `loc` 最近且在 `radius` 內的控制點索引。
+    static func nearestPoint(_ points: [CurvePoint], to loc: CGPoint, size: CGSize, radius: CGFloat) -> Int? {
+        let hit = points.enumerated().map { i, p -> (Int, CGFloat) in
+            (i, hypot(p.x * size.width - loc.x, (1 - p.y) * size.height - loc.y))
+        }.min { $0.1 < $1.1 }
+        guard let hit, hit.1 <= radius else { return nil }
+        return hit.0
+    }
+
     static let identity = [CurvePoint(x: 0, y: 0), CurvePoint(x: 1, y: 1)]
 
     /// 空陣列代表直線；編輯時一律展開成含兩端點的完整點列。

@@ -1,4 +1,5 @@
 import CoreImage
+import simd
 import Foundation
 import Testing
 @testable import LooksEngine
@@ -118,6 +119,41 @@ struct HaldTests {
         let result = try HaldCLUT.extract(from: square)
         #expect(result.issues.contains(.cropped))
         #expect(result.issues.contains(.scaled(from: 440, expected: 512)))
+    }
+
+    /// 回歸（獨立測試 N3）：沒裁切、只調了顏色（紅 ×1.25、藍 ×0.6）的色卡被誤報「被裁切過」。
+    /// 舊的判斷看左上角是不是黑、右下角是不是白；任何改了黑白點顏色的 Look 都會誤報。
+    @Test func gradedButUncroppedChartIsNotReportedAsCropped() throws {
+        let g = try readPixels(HaldCLUT.makeIdentity())
+        func graded(_ gain: SIMD3<Float>, lift: Float = 0) -> CIImage {
+            makeImage(width: 512, height: 512) { x, y in
+                let p = g.pixel(y * 512 + x)
+                return simd_clamp(p * gain + SIMD3(repeating: lift), .zero, SIMD3(repeating: 1))
+            }
+        }
+        for (name, image) in [
+            ("紅×1.25 藍×0.6", graded(SIMD3(1.25, 1, 0.6))),
+            ("黑點抬高 0.15", graded(SIMD3(0.85, 0.85, 0.85), lift: 0.15)),
+            ("白點偏藍", graded(SIMD3(0.7, 0.8, 1))),
+        ] {
+            let result = try HaldCLUT.extract(from: try Self.roundTripPNG(image))
+            #expect(!result.issues.contains(.cropped), "\(name) 被誤報裁切")
+        }
+    }
+
+    /// 位移（把前幾個像素切掉再補到最後）一樣要抓得到；單純的灰階也不能誤報。
+    @Test func shiftedChartIsStillDetected() throws {
+        let g = try readPixels(HaldCLUT.makeIdentity())
+        let shifted = makeImage(width: 512, height: 512) { x, y in
+            g.pixel(min(y * 512 + x + 17, 512 * 512 - 1))
+        }
+        #expect(try HaldCLUT.extract(from: shifted).issues.contains(.cropped))
+        let mono = makeImage(width: 512, height: 512) { x, y in
+            let p = g.pixel(y * 512 + x)
+            let l = 0.2126 * p.x + 0.7152 * p.y + 0.0722 * p.z
+            return SIMD3(l, l, l)
+        }
+        #expect(!(try HaldCLUT.extract(from: mono).issues.contains(.cropped)))
     }
 
     @Test func grainIsDetected() throws {

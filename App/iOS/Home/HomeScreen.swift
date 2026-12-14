@@ -123,36 +123,37 @@ struct HomeScreen: View {
     }
 }
 
-/// 沒存完的工作：一張卡片，點了回到離開時的步驟。
+/// 沒存完的工作：一張卡片，點了回到離開時的步驟。上面並排幾張代表縮圖，一眼認得是哪一批。
 struct UnfinishedCard: View {
     let snapshot: SessionSnapshot
     var index = 0
     @Environment(AppModel.self) private var model
     @Environment(PhoneFlow.self) private var flow
-    @State private var thumb: CGImage?
     @State private var confirmDiscard = false
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             Button {
                 flow.lookEditSessionID = nil
                 model.resume(snapshot)
             } label: {
-                HStack(spacing: 14) {
-                    PhotoCell(image: thumb, aspect: 1, radius: 14).frame(width: 64)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(snapshot.photos.count) 張").font(.system(size: 17, weight: .semibold))
-                        Text("\(snapshot.step.title)・\(snapshot.savedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh-Hant"))))")
-                            .font(.system(size: 13)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    SnapshotThumbs(snapshot: snapshot, count: 3, height: 52, radius: 10)
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(snapshot.photos.count) 張").font(.system(size: 17, weight: .semibold))
+                            Text(SnapshotSummary.detail(snapshot, library: model.library))
+                                .font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "arrow.right.circle.fill").font(.system(size: 28)).foregroundStyle(.primary)
                     }
-                    Spacer()
-                    Image(systemName: "arrow.right.circle.fill").font(.system(size: 28)).foregroundStyle(.primary)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("未完成")
-            .accessibilityValue("\(snapshot.photos.count) 張，\(snapshot.step.title)")
+            .accessibilityValue("\(snapshot.photos.count) 張，\(SnapshotSummary.detail(snapshot, library: model.library))")
             .accessibilityIdentifier("home.unfinished.\(index)")
             Button { confirmDiscard = true } label: {
                 Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.secondary)
@@ -166,11 +167,6 @@ struct UnfinishedCard: View {
         .confirmationDialog("捨棄未完成的工作", isPresented: $confirmDiscard, titleVisibility: .hidden) {
             Button("捨棄", role: .destructive) { model.discardUnfinished(snapshot.id) }
             Button("取消", role: .cancel) {}
-        }
-        .task {
-            guard let first = snapshot.photos.first else { return }
-            let path = first.path
-            thumb = await Task.detached { PhotoLoader.thumbnail(URL(fileURLWithPath: path), edge: 160) }.value
         }
     }
 }
