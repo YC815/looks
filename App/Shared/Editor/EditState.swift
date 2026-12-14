@@ -150,6 +150,7 @@ extension CorrectionFlag {
         case .largeAdjustment: "改很多"
         case .clipped: "過曝"
         case .noMetadata: "沒資料"
+        case .blurry: "模糊"
         }
     }
     var symbol: String {
@@ -161,9 +162,10 @@ extension CorrectionFlag {
         case .largeAdjustment: "plusminus"
         case .clipped: "exclamationmark.triangle"
         case .noMetadata: "questionmark.circle"
+        case .blurry: "camera.metering.unknown"
         }
     }
-    var isCaution: Bool { self == .clipped || self == .largeAdjustment }
+    var isCaution: Bool { self == .clipped || self == .largeAdjustment || self == .blurry }
 }
 
 extension PhotoGroup {
