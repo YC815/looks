@@ -106,7 +106,7 @@ enum PixelOps {
             let low = (1 - PipelineColor.smoothstep(0, 0.25, lch.y)) * neutralGuard(chroma: lch.y, lightness: lch.x)
             let skin = 1 - 0.5 * (PipelineColor.smoothstep(15, 30, lch.z) - PipelineColor.smoothstep(75, 90, lch.z))
             let k = max(1 + v * low * skin, 0)
-            let c = darkChromaLimited(new: lch.y * k, old: lch.y, lightness: lch.x)
+            let c = chromaCeiling(new: darkChromaLimited(new: lch.y * k, old: lch.y, lightness: lch.x), old: lch.y)
             let s = lch.y > 1e-6 ? c / lch.y : k
             return RGB(lab.x, lab.y * s, lab.z * s)
         }
@@ -186,6 +186,18 @@ enum PixelOps {
         return new + (old - new) * dark * lowChroma
     }
 
+    /// 高彩度像素的放大遞減（鮮豔度、混色器共用）：放大後的彩度超過 `chromaKnee` 的部分以 tanh 壓向
+    /// `chromaKnee + chromaSoftness`。彩度本來就高的像素（淺藍車衣 0.08 放大 1.6 倍變電光藍）不再被推向螢光色。
+    /// 只管放大：new ≤ old 原樣；放大後不低於原值；中性值（new == old）不動。
+    static let chromaKnee: Float = 0.07
+    static let chromaSoftness: Float = 0.04
+    static func chromaCeiling(new: Float, old: Float) -> Float {
+        guard new > old, new > chromaKnee else { return new }
+        let over = new - chromaKnee
+        let limited = chromaKnee + chromaSoftness * tanhf(over / chromaSoftness)
+        return max(old, limited)
+    }
+
     static func mixer(_ mixer: ColorMixer) -> PixelFunc? { mixerLab(mixer).map(labOp) }
     static func mixerLab(_ mixer: ColorMixer) -> LabFunc? {
         let bands = [mixer.red, mixer.orange, mixer.yellow, mixer.green,
@@ -199,7 +211,8 @@ enum PixelOps {
             let w = bandWeights(hue: lch.z) * neutralGuard(chroma: lch.y, lightness: lch.x)
             let dh = (w * hue).sum(), ds = (w * satur).sum(), dl = (w * lum).sum()
             if dh == 0 && ds == 0 && dl == 0 { return lab }
-            let c = darkChromaLimited(new: lch.y * max(1 + ds, 0), old: lch.y, lightness: lch.x)
+            let boosted = darkChromaLimited(new: lch.y * max(1 + ds, 0), old: lch.y, lightness: lch.x)
+            let c = chromaCeiling(new: boosted, old: lch.y)
             let out = RGB(lch.x + dl, c, lch.z + dh)
             return PipelineColor.lchToLab(out)
         }

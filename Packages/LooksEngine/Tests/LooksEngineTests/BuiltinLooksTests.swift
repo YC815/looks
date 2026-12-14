@@ -192,6 +192,57 @@ private extension JSONEncoder {
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
         return e
     }
+    /// 回歸（獨立測試：藍調的淺藍車衣變電光藍）：已經有色的淺藍不該被鮮豔度、混色器放大成螢光，
+    /// 彩度放大受 `PixelOps.chromaCeiling` 限制。上限 = 原彩度 × 1.45（實測修後約 1.4 倍；修前這類像素約 1.6–1.7 倍）。
+    @Test func paleBlueClothingIsNotTurnedElectric() {
+        let shirts: [Patch] = [(150, 170, 235), (140, 160, 215), (165, 180, 225), (120, 150, 215)]
+        let before = render(.neutral, chart: shirts).map(oklabChroma)
+        for name in ["清透", "藍調"] {
+            let look = BuiltinLooks.all.first { $0.name == name }!
+            var flat = look
+            flat.grading = ColorGrading()
+            let after = render(flat, chart: shirts).map(oklabChroma)
+            for (k, (b, a)) in zip(before, after).enumerated() {
+                #expect(a <= b * 1.45, "\(name) 淺藍 \(shirts[k])：彩度 \(b) → \(a)")
+            }
+        }
+    }
+
+    /// 回歸（獨立測試：林蔭整批偏暗、人與車近剪影）：中暗主體比修前的參數（曝光 −0.2、陰影 −0.1、黑點 −0.2、
+    /// 曲線 0.22／0.52／0.82）亮，每個色塊的編碼值平均至少高 6。
+    @Test func forestKeepsDarkSubjectsReadable() {
+        let forest = BuiltinLooks.all.first { $0.name == "林蔭" }!
+        var old = forest
+        old.basic.exposure = -0.2; old.basic.shadows = -0.1; old.basic.blacks = -0.2
+        old.curves.luma = [CurvePoint(x: 0.3, y: 0.22), CurvePoint(x: 0.6, y: 0.52), CurvePoint(x: 0.85, y: 0.82)]
+        let subjects: [Patch] = [(64, 64, 68), (80, 78, 76), (96, 96, 100), (120, 100, 90)]
+        let now = render(forest, chart: subjects), before = render(old, chart: subjects)
+        for (k, (n, o)) in zip(now, before).enumerated() {
+            #expect(n.reduce(0, +) >= o.reduce(0, +) + 18, "林蔭 主體 \(subjects[k])：\(o) → \(n)")
+        }
+    }
+
+    @Test func chromaCeilingOnlyLimitsBoostsOfAlreadyColorfulPixels() {
+        // 中性值與減彩度不動
+        for c: Float in [0, 0.03, 0.1, 0.2] {
+            #expect(PixelOps.chromaCeiling(new: c, old: c) == c)
+            #expect(PixelOps.chromaCeiling(new: c * 0.5, old: c) == c * 0.5)
+        }
+        // 低彩度的放大不受影響
+        #expect(PixelOps.chromaCeiling(new: 0.06, old: 0.04) == 0.06)
+        // 放大後不低於原值、不高於放大值，且對 new 單調
+        var prev: Float = 0
+        for i in 50...300 {
+            let new = Float(i) * 0.001
+            let out = PixelOps.chromaCeiling(new: new, old: 0.05)
+            #expect(out >= 0.05 - 1e-6 && out <= max(new, 0.05) + 1e-6)
+            #expect(out >= prev - 1e-6)
+            prev = out
+        }
+        // 已經高彩度的像素放大 1.6 倍，實際增幅比 1.6 倍小得多
+        #expect(PixelOps.chromaCeiling(new: 0.08 * 1.6, old: 0.08) < 0.08 * 1.35)
+    }
+
 }
 
 /// 24 個色塊（Display P3 編碼的 8-bit）：8 階灰、3 個膚色、天空、雲影、樹葉 3 種、路面黃線、紅車架、藍衣、青、紫、洋紅、夕陽橘、水泥牆。

@@ -1,12 +1,12 @@
 {
   "basic": {
-    "blacks": -0.2,
+    "blacks": -0.15,
     "contrast": 0.25,
-    "exposure": -0.2,
+    "exposure": -0.1,
     "highlights": -0.25,
     "saturation": -0.1,
-    "shadows": -0.1,
-    "temperature": 0,
+    "shadows": 0.15,
+    "temperature": 0.2,
     "tint": 0,
     "vibrance": 0,
     "whites": 0
@@ -17,15 +17,15 @@
     "luma": [
       {
         "x": 0.3,
-        "y": 0.22
+        "y": 0.25
       },
       {
         "x": 0.6,
-        "y": 0.52
+        "y": 0.54
       },
       {
         "x": 0.85,
-        "y": 0.82
+        "y": 0.83
       }
     ],
     "red": []
@@ -33,18 +33,18 @@
   "grading": {
     "balance": 0,
     "highlights": {
-      "amount": 0.1,
+      "amount": 0.2,
       "hue": 85,
       "luminance": 0
     },
     "midtones": {
-      "amount": 0.12,
-      "hue": 170,
+      "amount": 0.15,
+      "hue": 145.0,
       "luminance": 0
     },
     "shadows": {
       "amount": 0.4,
-      "hue": 185,
+      "hue": 165.0,
       "luminance": 0
     }
   },
@@ -64,7 +64,7 @@
     "green": {
       "hue": 0.1,
       "luminance": -0.45,
-      "saturation": -0.1
+      "saturation": 0.15
     },
     "magenta": {
       "hue": 0,
