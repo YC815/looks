@@ -2,6 +2,8 @@ import Foundation
 import simd
 
 typealias PixelFunc = @Sendable (PipelineColor.RGB) -> PipelineColor.RGB
+/// 在 Oklab (L, a, b) 裡作用的運算。相鄰的 Lab 運算合併時只在頭尾各轉換一次。
+typealias LabFunc = @Sendable (PipelineColor.RGB) -> PipelineColor.RGB
 
 /// 逐像素的色彩運算（線性 P3 → 線性 P3）。階段之間可以合併成一張查色表。
 enum PixelOps {
@@ -12,6 +14,32 @@ enum PixelOps {
         { c in
             var v = c
             for op in ops { v = op(v) }
+            return PipelineColor.finite(v)
+        }
+    }
+
+    /// 與 `compose` 相同結果，但連續的 Lab 運算之間不再轉回線性 RGB（轉換佔烘表時間的大半）。
+    static func composeFused(_ ops: [(fn: PixelFunc, lab: LabFunc?)]) -> PixelFunc {
+        var stages: [PixelFunc] = []
+        var run: [LabFunc] = []
+        func flush(into out: inout [PixelFunc]) {
+            guard !run.isEmpty else { return }
+            let chain = run
+            out.append { c in
+                var lab = PipelineColor.toOklab(c)
+                for f in chain { lab = f(lab) }
+                return PipelineColor.fromOklab(lab)
+            }
+            run = []
+        }
+        for op in ops {
+            if let lab = op.lab { run.append(lab) } else { flush(into: &stages); stages.append(op.fn) }
+        }
+        flush(into: &stages)
+        let final = stages
+        return { c in
+            var v = c
+            for stage in final { v = stage(v) }
             return PipelineColor.finite(v)
         }
     }
@@ -37,37 +65,42 @@ enum PixelOps {
 
     // MARK: Oklab L 上的運算
 
-    private static func labOp(_ f: @escaping @Sendable (RGB) -> RGB) -> PixelFunc {
+    static func labOp(_ f: @escaping LabFunc) -> PixelFunc {
         { c in PipelineColor.fromOklab(f(PipelineColor.toOklab(c))) }
     }
 
-    static func contrast(_ amount: Double) -> PixelFunc {
+    static func contrast(_ amount: Double) -> PixelFunc { labOp(contrastLab(amount)) }
+    static func contrastLab(_ amount: Double) -> LabFunc {
         let k = sat(amount) * 1.5
-        return labOp { lab in
+        return { lab in
             let l = PipelineColor.clamp01(lab.x)
             let s = l * l * (3 - 2 * l)
             return RGB(l + k * (s - l), lab.y, lab.z)
         }
     }
 
-    static func whites(_ amount: Double) -> PixelFunc {
+    static func whites(_ amount: Double) -> PixelFunc { labOp(whitesLab(amount)) }
+    static func whitesLab(_ amount: Double) -> LabFunc {
         let k = sat(amount) * 0.15
-        return labOp { RGB($0.x + k * PipelineColor.smoothstep(0.5, 1, $0.x), $0.y, $0.z) }
+        return { RGB($0.x + k * PipelineColor.smoothstep(0.5, 1, $0.x), $0.y, $0.z) }
     }
 
-    static func blacks(_ amount: Double) -> PixelFunc {
+    static func blacks(_ amount: Double) -> PixelFunc { labOp(blacksLab(amount)) }
+    static func blacksLab(_ amount: Double) -> LabFunc {
         let k = sat(amount) * 0.15
-        return labOp { RGB($0.x + k * (1 - PipelineColor.smoothstep(0, 0.5, $0.x)), $0.y, $0.z) }
+        return { RGB($0.x + k * (1 - PipelineColor.smoothstep(0, 0.5, $0.x)), $0.y, $0.z) }
     }
 
-    static func saturation(_ amount: Double) -> PixelFunc {
+    static func saturation(_ amount: Double) -> PixelFunc { labOp(saturationLab(amount)) }
+    static func saturationLab(_ amount: Double) -> LabFunc {
         let k = 1 + sat(amount)
-        return labOp { RGB($0.x, $0.y * k, $0.z * k) }
+        return { RGB($0.x, $0.y * k, $0.z * k) }
     }
 
-    static func vibrance(_ amount: Double) -> PixelFunc {
+    static func vibrance(_ amount: Double) -> PixelFunc { labOp(vibranceLab(amount)) }
+    static func vibranceLab(_ amount: Double) -> LabFunc {
         let v = sat(amount)
-        return labOp { lab in
+        return { lab in
             let lch = PipelineColor.labToLCh(lab)
             // 近中性像素（彩度 < 0.02 完全不動、0.07 以上全權重）的那一點色是雜訊或反光，放大只會把黑輪胎染色。
             let low = (1 - PipelineColor.smoothstep(0, 0.25, lch.y)) * neutralGuard(chroma: lch.y, lightness: lch.x)
@@ -139,20 +172,21 @@ enum PixelOps {
         return PipelineColor.smoothstep(0.02 + 0.015 * dark, 0.07 + 0.02 * dark, c)
     }
 
-    static func mixer(_ mixer: ColorMixer) -> PixelFunc? {
+    static func mixer(_ mixer: ColorMixer) -> PixelFunc? { mixerLab(mixer).map(labOp) }
+    static func mixerLab(_ mixer: ColorMixer) -> LabFunc? {
         let bands = [mixer.red, mixer.orange, mixer.yellow, mixer.green,
                      mixer.aqua, mixer.blue, mixer.purple, mixer.magenta]
         guard bands.contains(where: { $0.hue != 0 || $0.saturation != 0 || $0.luminance != 0 }) else { return nil }
         let hue = SIMD8<Float>((0..<8).map { sat(bands[$0].hue) * 30 })
         let satur = SIMD8<Float>((0..<8).map { sat(bands[$0].saturation) })
         let lum = SIMD8<Float>((0..<8).map { sat(bands[$0].luminance) * 0.25 })
-        return { c in
-            let lch = PipelineColor.toOklch(c)
+        return { lab in
+            let lch = PipelineColor.labToLCh(lab)
             let w = bandWeights(hue: lch.z) * neutralGuard(chroma: lch.y, lightness: lch.x)
             let dh = (w * hue).sum(), ds = (w * satur).sum(), dl = (w * lum).sum()
-            if dh == 0 && ds == 0 && dl == 0 { return c }
+            if dh == 0 && ds == 0 && dl == 0 { return lab }
             let out = RGB(lch.x + dl, lch.y * max(1 + ds, 0), lch.z + dh)
-            return PipelineColor.fromOklch(out)
+            return PipelineColor.lchToLab(out)
         }
     }
 
@@ -166,7 +200,8 @@ enum PixelOps {
         return RGB(shadow, max(1 - shadow - high, 0), high)
     }
 
-    static func grading(_ g: ColorGrading) -> PixelFunc? {
+    static func grading(_ g: ColorGrading) -> PixelFunc? { gradingLab(g).map(labOp) }
+    static func gradingLab(_ g: ColorGrading) -> LabFunc? {
         let wheels = [g.shadows, g.midtones, g.highlights]
         guard wheels.contains(where: { $0.amount != 0 || $0.luminance != 0 }) else { return nil }
         let offsets = wheels.map { w -> SIMD2<Float> in
@@ -176,7 +211,7 @@ enum PixelOps {
         }
         let lums = RGB(wheels.map { sat($0.luminance) * 0.15 })
         let balance = sat(g.balance)
-        return labOp { lab in
+        return { lab in
             let w = zoneWeights(l: lab.x, balance: balance)
             var ab = SIMD2<Float>(lab.y, lab.z)
             for i in 0..<3 { ab += offsets[i] * w[i] }

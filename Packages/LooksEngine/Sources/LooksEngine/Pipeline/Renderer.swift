@@ -6,8 +6,13 @@ import CoreGraphics
 public struct Renderer: Sendable {
     /// 查色表邊長。預覽 33；存檔可調高。
     public var lutSize: Int
+    /// 低頻欄位（引導濾波、統計）的取樣長邊。預設 512；拖動中的預覽可降低。
+    public var fieldEdge: Int
 
-    public init(lutSize: Int = 33) { self.lutSize = min(max(lutSize, 2), 128) }
+    public init(lutSize: Int = 33, fieldEdge: Int = 512) {
+        self.lutSize = min(max(lutSize, 2), 128)
+        self.fieldEdge = min(max(fieldEdge, 64), 1024)
+    }
 
     /// 工作色域：extended linear Display P3。
     public static var workingColorSpace: CGColorSpace {
@@ -23,22 +28,27 @@ public struct Renderer: Sendable {
 
     public func render(_ input: CIImage, correction: Correction, look: Look,
                        application: LookApplication, delta: PhotoDelta?,
-                       masks: MaskSet = .none) -> CIImage {
+                       masks: MaskSet = .none, cache: RenderCache? = nil) -> CIImage {
         let plan = RenderPlan(correction: correction, look: look, application: application, delta: delta)
         var image = input
+        var ctx = StageContext(lutSize: lutSize, fieldEdge: fieldEdge, cache: cache)
         for step in plan.steps {
+            PerfProbe.measure(step.label) {
             switch step {
             case .pixel(let ops):
-                image = ColorCubeBaker.apply(image, size: lutSize, PixelOps.compose(ops))
+                image = ColorCubeBaker.apply(image, size: lutSize, name: ops.map(\.key).joined(separator: ","), ctx: ctx,
+                                             RenderPlan.fused(ops))
             case .rescue(let amount):
-                image = CorrectionStage.rescue(image, amount: amount, masks: masks, lutSize: lutSize)
+                image = CorrectionStage.rescue(image, amount: amount, masks: masks, ctx: ctx)
             case .shadowsHighlights(let highlights, let shadows):
-                image = BasicStage.shadowsHighlights(image, highlights: highlights, shadows: shadows)
+                image = BasicStage.shadowsHighlights(image, highlights: highlights, shadows: shadows, ctx: ctx)
             case .masks(let adjustments):
-                image = MaskStage.apply(image, adjustments, masks: masks, lutSize: lutSize)
+                image = MaskStage.apply(image, adjustments, masks: masks, ctx: ctx)
             case .texture(let texture):
-                image = TextureStage.apply(image, texture)
+                image = TextureStage.apply(image, texture, ctx: ctx)
             }
+            }
+            ctx.key += "/" + step.key
         }
         if case .pixel? = plan.steps.last {} else {
             // 空間性階段（清晰度、柔光顆粒等）可能留下負值；輸出不允許。

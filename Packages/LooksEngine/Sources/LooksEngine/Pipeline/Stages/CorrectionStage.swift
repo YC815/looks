@@ -11,9 +11,28 @@ enum CorrectionStage {
     static let ceiling: Float = 1.05
     static let minSubjectArea: Float = 0.005
 
-    static func rescue(_ image: CIImage, amount: Double, masks: MaskSet, lutSize: Int) -> CIImage {
+    /// 救前景的空間欄位：只取決於上游影像與遮罩，不隨強度變。
+    struct RescueField {
+        var weight: [Float]
+        var need: Float
+        var width: Int
+        var height: Int
+        var extent: CGRect
+    }
+
+    static func rescue(_ image: CIImage, amount: Double, masks: MaskSet, ctx: StageContext) -> CIImage {
         guard let subject = masks.subject else { return image }
-        let low = LowRes.sample(image)
+        let low = ctx.sample(image)
+        let field = ctx.cached("rescue") { rescueField(low: low, subject: subject, sky: masks.sky) }
+        guard let field else { return image }
+        let strength = Float(min(max(amount, 0), 1))
+        let ev = field.need * strength
+        let op = rescueOp(ev: ev, amount: strength)
+        let lifted = ColorCubeBaker.apply(image, size: ctx.lutSize, name: "rescue\(ev),\(strength)", ctx: ctx, op)
+        return MaskSampling.blend(lifted, over: image, alpha: low.alphaImage(field.weight))
+    }
+
+    private static func rescueField(low: LowRes, subject: CIImage, sky: CIImage?) -> RescueField? {
         let w = low.width, h = low.height
         let guide = low.pixels.map { cbrtf(max(PipelineColor.luminance(RGB($0.x, $0.y, $0.z)), 0)) }
         let radius = max(2, max(w, h) / 48)
@@ -23,19 +42,16 @@ enum CorrectionStage {
         // 權重會漏出整個濾波半徑，在主體周圍形成亮暈。上限 = 遮罩外擴 1 格再柔化。
         let reach = Filters.box(Filters.maximum(raw, w, h, 1), w, h, 1)
         for i in weight.indices { weight[i] = min(weight[i], reach[i]) }
-        let sky = masks.sky.map { MaskSampling.field($0, width: w, height: h) }
+        let skyField = sky.map { MaskSampling.field($0, width: w, height: h) }
         for i in weight.indices {
-            weight[i] = PipelineColor.clamp01(weight[i]) * (1 - (sky?[i] ?? 0))
+            weight[i] = PipelineColor.clamp01(weight[i]) * (1 - (skyField?[i] ?? 0))
         }
         let inside = weight.indices.filter { weight[$0] > 0.5 }
-        guard Float(inside.count) / Float(w * h) >= minSubjectArea else { return image }
+        guard Float(inside.count) / Float(w * h) >= minSubjectArea else { return nil }
         let median = inside.map { guide[$0] }.sorted()[inside.count / 2]
-        guard median < targetLightness else { return image }
+        guard median < targetLightness else { return nil }
         let need = min(3 * log2f(targetLightness / max(median, 0.02)), maxEV)
-        let strength = Float(min(max(amount, 0), 1))
-        let op = rescueOp(ev: need * strength, amount: strength)
-        let lifted = ColorCubeBaker.apply(image, size: lutSize, op)
-        return MaskSampling.blend(lifted, over: image, alpha: low.alphaImage(weight))
+        return RescueField(weight: weight, need: need, width: w, height: h, extent: low.extent)
     }
 
     /// 全遮罩強度下的像素運算：亮度往目標提，到了就停；補一點暖度與飽和度。

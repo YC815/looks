@@ -3,12 +3,12 @@ import simd
 import Foundation
 
 enum MaskStage {
-    static func apply(_ image: CIImage, _ adjustments: [MaskAdjustment], masks: MaskSet, lutSize: Int) -> CIImage {
+    static func apply(_ image: CIImage, _ adjustments: [MaskAdjustment], masks: MaskSet, ctx: StageContext) -> CIImage {
         var result = image
         for m in adjustments {
             guard let op = PixelOps.local(m),
                   let alpha = alphaMask(for: m, extent: image.extent, masks: masks) else { continue }
-            let adjusted = ColorCubeBaker.apply(result, size: lutSize, op)
+            let adjusted = ColorCubeBaker.apply(result, size: ctx.lutSize, name: "mask\(m)", ctx: ctx, op)
             result = MaskSampling.blend(adjusted, over: result, alpha: alpha)
         }
         return result

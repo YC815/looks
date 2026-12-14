@@ -10,15 +10,20 @@ enum ColorCubeBaker {
 
     /// RGBA（alpha = 1）浮點資料，紅色變動最快。`linearOutput` 為 true 時輸出視為線性值（權重圖用）。
     static func bake(size n: Int, _ f: PixelFunc) -> [Float] {
+        PerfProbe.measure("bake\(n)") { bakeUnmeasured(size: n, f) }
+    }
+
+    private static func bakeUnmeasured(size n: Int, _ f: PixelFunc) -> [Float] {
         let buffer = Buffer(n * n * n * 4)
         let step = 1 / Float(n - 1)
+        // 格點座標的解碼只和軸有關，先算一次。
+        let axis = (0..<n).map { PipelineColor.decode(Float($0) * step) }
         buffer.data.withUnsafeMutableBufferPointer { raw in
             nonisolated(unsafe) let out = raw
             DispatchQueue.concurrentPerform(iterations: n) { b in
                 for g in 0..<n {
                     for r in 0..<n {
-                        let enc = PipelineColor.RGB(Float(r) * step, Float(g) * step, Float(b) * step)
-                        let v = PipelineColor.encode(f(PipelineColor.decode(enc)))
+                        let v = PipelineColor.encode(f(PipelineColor.RGB(axis[r], axis[g], axis[b])))
                         let i = ((b * n + g) * n + r) * 4
                         out[i] = PipelineColor.clamp01(v.x)
                         out[i + 1] = PipelineColor.clamp01(v.y)
@@ -31,8 +36,15 @@ enum ColorCubeBaker {
         return buffer.data
     }
 
-    static func apply(_ image: CIImage, size: Int, _ f: PixelFunc) -> CIImage {
-        let data = bake(size: size, f).withUnsafeBufferPointer { Data(buffer: $0) }
+    /// `ctx.cache` 有值時，同一個 `name` + 上游簽章 + 尺寸的查色表只烘一次。
+    static func apply(_ image: CIImage, size: Int, name: String? = nil, ctx: StageContext? = nil, _ f: PixelFunc) -> CIImage {
+        func make() -> Data { bake(size: size, f).withUnsafeBufferPointer { Data(buffer: $0) } }
+        let data: Data
+        if let name, let cache = ctx?.cache {
+            data = cache.fetch("cube\(size)|\(name)") { make() }
+        } else {
+            data = make()
+        }
         return image.applyingFilter("CIColorCubeWithColorSpace", parameters: [
             "inputCubeDimension": size,
             "inputCubeData": data,
@@ -50,7 +62,7 @@ public enum LookLUTBaker {
                             application: LookApplication = LookApplication(),
                             delta: PhotoDelta? = nil, size: Int = 33) -> CubeLUT {
         let plan = RenderPlan(correction: correction, look: look, application: application, delta: delta)
-        let f = PixelOps.compose(plan.allPixelOps)
+        let f = plan.fusedPixelOp
         let rgba = ColorCubeBaker.bake(size: size, f)
         var data = [Float]()
         data.reserveCapacity(size * size * size * 3)

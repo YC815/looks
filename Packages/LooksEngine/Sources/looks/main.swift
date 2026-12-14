@@ -14,6 +14,8 @@ let usage = """
   looks hald-extract <色卡> <輸出.look>
   looks pair-fit <前圖> <後圖> <輸出.look>
   looks render <照片> <.look> <輸出.heic>
+  looks bench <照片> [--edge 1600] [--lut 33] [--frames 60] [--field 512] [--cache 1]   （預覽路徑每幀耗時）
+  looks render-ref <照片> <內建 Look 序號 0–5> <輸出.png>   （全尺寸參考輸出，供改動前後逐像素比對）
   looks --help
 """
 
@@ -74,6 +76,20 @@ case "pair-fit":
     run(3) { try Commands.pairFit(before: url($0[0]), after: url($0[1]), output: url($0[2])) }
 case "render":
     run(3) { try Commands.render(photo: url($0[0]), look: url($0[1]), output: url($0[2])) }
+case "bench":
+    var rest = args
+    let edge = takeOption("--edge", from: &rest).flatMap(Int.init) ?? 1600
+    let lut = takeOption("--lut", from: &rest).flatMap(Int.init) ?? 33
+    let frames = takeOption("--frames", from: &rest).flatMap(Int.init) ?? 60
+    let field = takeOption("--field", from: &rest).flatMap(Int.init) ?? 512
+    let cached = (takeOption("--cache", from: &rest) ?? "1") != "0"
+    guard rest.count == 2 else { fail("參數數量錯誤。\n" + usage) }
+    do { try Bench.run(photo: url(rest[1]), edge: edge, lutSize: lut, fieldEdge: field, frames: frames, cached: cached) } catch { fail("錯誤：\(error)") }
+case "render-ref":
+    run(3) { a in
+        guard let i = Int(a[1]), BuiltinLooks.all.indices.contains(i) else { fail("Look 序號 0–5") }
+        try Bench.renderRef(photo: url(a[0]), lookIndex: i, output: url(a[2]))
+    }
 default:
     fail("未知指令：\(args[0])\n" + usage)
 }

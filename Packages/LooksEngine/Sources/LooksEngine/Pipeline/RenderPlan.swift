@@ -55,22 +55,61 @@ extension MaskAdjustment {
 }
 
 /// 階段順序固定；相鄰的逐像素階段合併成一張查色表，空間性階段各自獨立。
+/// 每個運算帶一個 `key`（參數的文字簽章），快取用它辨認「同一組參數」。
 struct RenderPlan {
+    struct Op {
+        var fn: PixelFunc
+        var key: String
+        /// Lab 版本（有的話，相鄰運算合併時不必來回轉換）。
+        var lab: LabFunc?
+    }
+
     enum Step {
-        case pixel([PixelFunc])
+        case pixel([Op])
         case rescue(amount: Double)
         case shadowsHighlights(highlights: Double, shadows: Double)
         case masks([MaskAdjustment])
         case texture(Texture)
+
+        var label: String {
+            switch self {
+            case .pixel: "步驟 查色表"
+            case .rescue: "步驟 救前景"
+            case .shadowsHighlights: "步驟 亮部陰影"
+            case .masks: "步驟 遮罩"
+            case .texture: "步驟 質感"
+            }
+        }
+
+        /// 這個階段的參數簽章。
+        var key: String {
+            switch self {
+            case .pixel(let ops): "px[" + ops.map(\.key).joined(separator: ",") + "]"
+            case .rescue(let a): "rescue\(a)"
+            case .shadowsHighlights(let h, let s): "sh\(h),\(s)"
+            case .masks(let m): "masks\(m)"
+            case .texture(let t): "tex\(t)"
+            }
+        }
     }
 
     private(set) var steps: [Step] = []
 
     var allPixelOps: [PixelFunc] {
         steps.flatMap { step -> [PixelFunc] in
-            if case .pixel(let ops) = step { return ops }
+            if case .pixel(let ops) = step { return ops.map(\.fn) }
             return []
         }
+    }
+
+    /// 合併後的逐像素函式（相鄰 Lab 運算只轉換一次）。
+    static func fused(_ ops: [Op]) -> PixelFunc { PixelOps.composeFused(ops.map { ($0.fn, $0.lab) }) }
+
+    var fusedPixelOp: PixelFunc {
+        PixelOps.composeFused(steps.flatMap { step -> [(fn: PixelFunc, lab: LabFunc?)] in
+            if case .pixel(let ops) = step { return ops.map { ($0.fn, $0.lab) } }
+            return []
+        })
     }
 
     init(correction: Correction, look: Look, application: LookApplication, delta: PhotoDelta?) {
@@ -78,30 +117,40 @@ struct RenderPlan {
         let extra = delta?.application ?? LookApplication(strength: 0, warmth: 0, brightness: 0)
         let strength = min(max(application.strength + extra.strength, 0), 1)
         addLook(look, strength: strength)
-        add(PixelOps.whiteBalance(temperature: (application.warmth + extra.warmth) * 0.6, tint: 0),
-            when: application.warmth + extra.warmth != 0)
-        add(PixelOps.midtoneBrightness(application.brightness + extra.brightness),
-            when: application.brightness + extra.brightness != 0)
+        let warmth = application.warmth + extra.warmth
+        add(PixelOps.whiteBalance(temperature: warmth * 0.6, tint: 0), "knobWarm\(warmth)", when: warmth != 0)
+        let brightness = application.brightness + extra.brightness
+        add(PixelOps.midtoneBrightness(brightness), "knobBright\(brightness)", when: brightness != 0)
         if let deltaLook = delta?.look { addLook(deltaLook, strength: 1) }
     }
 
-    private mutating func add(_ op: PixelFunc?, when condition: Bool = true) {
+    private mutating func add(_ op: PixelFunc?, _ key: @autoclosure () -> String, when condition: Bool = true) {
         guard condition, let op else { return }
+        append(Op(fn: op, key: key(), lab: nil))
+    }
+
+    private mutating func addLab(_ lab: LabFunc?, _ key: @autoclosure () -> String, when condition: Bool = true) {
+        guard condition, let lab else { return }
+        append(Op(fn: PixelOps.labOp(lab), key: key(), lab: lab))
+    }
+
+    private mutating func append(_ entry: Op) {
         if case .pixel(let ops)? = steps.last {
-            steps[steps.count - 1] = .pixel(ops + [op])
+            steps[steps.count - 1] = .pixel(ops + [entry])
         } else {
-            steps.append(.pixel([op]))
+            steps.append(.pixel([entry]))
         }
     }
 
     private mutating func addCorrection(_ c: Correction) {
         let wb = c.whiteBalance
         add(PixelOps.whiteBalance(temperature: wb.value.temperature, tint: wb.value.tint),
+            "cwb\(wb.value.temperature),\(wb.value.tint)",
             when: wb.isEnabled && (wb.value.temperature != 0 || wb.value.tint != 0))
-        add(PixelOps.exposure(ev: c.exposure.value), when: c.exposure.isEnabled && c.exposure.value != 0)
-        let hasBW = (c.blackPoint.isEnabled && c.blackPoint.value != 0) || (c.whitePoint.isEnabled && c.whitePoint.value != 0)
-        add(PixelOps.blackWhite(black: c.blackPoint.isEnabled ? c.blackPoint.value : 0,
-                                white: c.whitePoint.isEnabled ? c.whitePoint.value : 0), when: hasBW)
+        add(PixelOps.exposure(ev: c.exposure.value), "cexp\(c.exposure.value)", when: c.exposure.isEnabled && c.exposure.value != 0)
+        let black = c.blackPoint.isEnabled ? c.blackPoint.value : 0
+        let white = c.whitePoint.isEnabled ? c.whitePoint.value : 0
+        add(PixelOps.blackWhite(black: black, white: white), "cbw\(black),\(white)", when: black != 0 || white != 0)
         if c.foregroundRescue.isEnabled && c.foregroundRescue.value > 0 {
             steps.append(.rescue(amount: min(c.foregroundRescue.value, 1)))
         }
@@ -110,20 +159,23 @@ struct RenderPlan {
     private mutating func addLook(_ source: Look, strength: Double) {
         let look = source.scaled(by: strength)
         let b = look.basic
-        if let lut = look.baseLUT { add(PixelOps.baseLUT(lut, strength: strength)) }
-        add(PixelOps.exposure(ev: b.exposure), when: b.exposure != 0)
-        add(PixelOps.whiteBalance(temperature: b.temperature, tint: b.tint), when: b.temperature != 0 || b.tint != 0)
+        if let lut = look.baseLUT {
+            add(PixelOps.baseLUT(lut, strength: strength), "lut\(lut.title)|\(lut.size)|\(lut.data.hashValue)|\(strength)")
+        }
+        add(PixelOps.exposure(ev: b.exposure), "exp\(b.exposure)", when: b.exposure != 0)
+        add(PixelOps.whiteBalance(temperature: b.temperature, tint: b.tint), "wb\(b.temperature),\(b.tint)",
+            when: b.temperature != 0 || b.tint != 0)
         if b.highlights != 0 || b.shadows != 0 {
             steps.append(.shadowsHighlights(highlights: b.highlights, shadows: b.shadows))
         }
-        add(PixelOps.contrast(b.contrast), when: b.contrast != 0)
-        add(PixelOps.whites(b.whites), when: b.whites != 0)
-        add(PixelOps.blacks(b.blacks), when: b.blacks != 0)
-        add(PixelOps.vibrance(b.vibrance), when: b.vibrance != 0)
-        add(PixelOps.saturation(b.saturation), when: b.saturation != 0)
-        add(PixelOps.curves(look.curves))
-        add(PixelOps.mixer(look.mixer))
-        add(PixelOps.grading(look.grading))
+        addLab(PixelOps.contrastLab(b.contrast), "con\(b.contrast)", when: b.contrast != 0)
+        addLab(PixelOps.whitesLab(b.whites), "whi\(b.whites)", when: b.whites != 0)
+        addLab(PixelOps.blacksLab(b.blacks), "bla\(b.blacks)", when: b.blacks != 0)
+        addLab(PixelOps.vibranceLab(b.vibrance), "vib\(b.vibrance)", when: b.vibrance != 0)
+        addLab(PixelOps.saturationLab(b.saturation), "sat\(b.saturation)", when: b.saturation != 0)
+        add(PixelOps.curves(look.curves), "curves\(look.curves)")
+        addLab(PixelOps.mixerLab(look.mixer), "mixer\(look.mixer)")
+        addLab(PixelOps.gradingLab(look.grading), "grade\(look.grading)")
         let masks = look.masks.filter { !$0.isNeutral }
         if !masks.isEmpty { steps.append(.masks(masks)) }
         if !look.texture.isNeutral { steps.append(.texture(look.texture)) }

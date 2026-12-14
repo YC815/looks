@@ -15,12 +15,19 @@ struct LowRes: Sendable {
 
     /// 把 `image` 縮到長邊不超過 `maxEdge` 後讀成浮點像素。
     static func sample(_ image: CIImage, maxEdge: Int = LowRes.maxEdge) -> LowRes {
+        PerfProbe.measure("lowres") { sampleUnmeasured(image, maxEdge: maxEdge) }
+    }
+
+    private static func sampleUnmeasured(_ image: CIImage, maxEdge: Int) -> LowRes {
         let e = image.extent
         let scale = min(1, Double(maxEdge) / Double(max(e.width, e.height)))
         let w = max(1, Int((e.width * scale).rounded()))
         let h = max(1, Int((e.height * scale).rounded()))
         var scaled = image.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY))
-        if scale < 1 {
+        if scale < 1 && maxEdge < 400 {
+            // 拖動中的小欄位：欄位本來就是低頻，用便宜的縮法（雙線性）取代 Lanczos。
+            scaled = scaled.transformed(by: CGAffineTransform(scaleX: Double(w) / e.width, y: Double(h) / e.height))
+        } else if scale < 1 {
             scaled = scaled.applyingFilter("CILanczosScaleTransform", parameters: [
                 kCIInputScaleKey: Double(h) / e.height,
                 kCIInputAspectRatioKey: (Double(w) / e.width) / (Double(h) / e.height),
@@ -65,21 +72,39 @@ struct LowRes: Sendable {
 // MARK: 濾波
 
 enum Filters {
-    /// 視窗在邊緣被截斷的平均。
+    /// 視窗在邊緣被截斷的平均。水平、垂直都是滑動視窗，逐列連續讀寫（垂直方向一次處理整列，不跳行）。
     static func box(_ a: [Float], _ w: Int, _ h: Int, _ r: Int) -> [Float] {
-        let horizontal = pass(a, count: w, lines: h, stride: 1, lineStride: w, r)
-        return pass(horizontal, count: h, lines: w, stride: w, lineStride: 1, r)
-    }
-
-    private static func pass(_ a: [Float], count: Int, lines: Int, stride: Int, lineStride: Int, _ r: Int) -> [Float] {
-        var out = [Float](repeating: 0, count: a.count)
-        var prefix = [Double](repeating: 0, count: count + 1)
-        for line in 0..<lines {
-            let base = line * lineStride
-            for i in 0..<count { prefix[i + 1] = prefix[i] + Double(a[base + i * stride]) }
-            for i in 0..<count {
-                let lo = max(0, i - r), hi = min(count - 1, i + r)
-                out[base + i * stride] = Float((prefix[hi + 1] - prefix[lo]) / Double(hi - lo + 1))
+        let n = w * h
+        var tmp = [Float](repeating: 0, count: n)
+        var out = [Float](repeating: 0, count: n)
+        a.withUnsafeBufferPointer { src in
+            tmp.withUnsafeMutableBufferPointer { dst in
+                for y in 0..<h {
+                    let row = y * w
+                    var sum = 0.0
+                    for x in 0...min(r, w - 1) { sum += Double(src[row + x]) }
+                    for x in 0..<w {
+                        let lo = max(0, x - r), hi = min(w - 1, x + r)
+                        dst[row + x] = Float(sum / Double(hi - lo + 1))
+                        if x + r + 1 < w { sum += Double(src[row + x + r + 1]) }
+                        if x - r >= 0 { sum -= Double(src[row + x - r]) }
+                    }
+                }
+            }
+        }
+        var column = [Double](repeating: 0, count: w)
+        tmp.withUnsafeBufferPointer { src in
+            out.withUnsafeMutableBufferPointer { dst in
+                column.withUnsafeMutableBufferPointer { col in
+                    for y in 0...min(r, h - 1) { for x in 0..<w { col[x] += Double(src[y * w + x]) } }
+                    for y in 0..<h {
+                        let lo = max(0, y - r), hi = min(h - 1, y + r)
+                        let inv = 1 / Double(hi - lo + 1)
+                        for x in 0..<w { dst[y * w + x] = Float(col[x] * inv) }
+                        if y + r + 1 < h { for x in 0..<w { col[x] += Double(src[(y + r + 1) * w + x]) } }
+                        if y - r >= 0 { for x in 0..<w { col[x] -= Double(src[(y - r) * w + x]) } }
+                    }
+                }
             }
         }
         return out
@@ -87,6 +112,10 @@ enum Filters {
 
     /// 引導濾波（He et al.）。guide 與 src 同尺寸。
     static func guided(guide i: [Float], src p: [Float], _ w: Int, _ h: Int, radius r: Int, eps: Float) -> [Float] {
+        PerfProbe.measure("guided") { guidedUnmeasured(guide: i, src: p, w, h, radius: r, eps: eps) }
+    }
+
+    private static func guidedUnmeasured(guide i: [Float], src p: [Float], _ w: Int, _ h: Int, radius r: Int, eps: Float) -> [Float] {
         let n = i.count
         let meanI = box(i, w, h, r), meanP = box(p, w, h, r)
         let corrI = box(zip(i, i).map(*), w, h, r)

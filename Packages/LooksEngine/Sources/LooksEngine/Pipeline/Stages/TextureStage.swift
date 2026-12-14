@@ -7,10 +7,14 @@ enum TextureStage {
     private static let lumaWeights = RGB(0.2289746, 0.6917385, 0.0792869)
 
     /// 順序：去霧 → 清晰度 → 暗角 → 顆粒。
-    static func apply(_ image: CIImage, _ t: Texture) -> CIImage {
+    static func apply(_ image: CIImage, _ t: Texture, ctx: StageContext) -> CIImage {
         var result = image
-        if t.dehaze != 0 { result = dehaze(result, amount: Float(min(max(t.dehaze, -1), 1))) }
-        if t.clarity != 0 { result = clarity(result, amount: Float(min(max(t.clarity, -1), 1))) }
+        var ctx = ctx
+        if t.dehaze != 0 {
+            result = dehaze(result, amount: Float(min(max(t.dehaze, -1), 1)), ctx: ctx)
+            ctx.key += "/dehaze\(t.dehaze)"
+        }
+        if t.clarity != 0 { result = clarity(result, amount: Float(min(max(t.clarity, -1), 1)), ctx: ctx) }
         if t.vignette != 0 { result = vignette(result, amount: Float(min(max(t.vignette, -1), 1))) }
         if t.grain != 0 { result = grain(result, amount: Float(min(max(t.grain, 0), 1))) }
         return result
@@ -22,14 +26,16 @@ enum TextureStage {
     // MARK: 清晰度
 
     /// 編碼空間的 unsharp：引導濾波的大半徑底圖當基底，邊緣處細節趨近 0，所以沒有光暈。
-    static func clarity(_ image: CIImage, amount: Float) -> CIImage {
-        let low = LowRes.sample(image)
+    static func clarity(_ image: CIImage, amount: Float, ctx: StageContext) -> CIImage {
+        let low = ctx.sample(image)
         let w = low.width, h = low.height
-        let luma = low.pixels.map { px -> Float in
-            let e = PipelineColor.encode(RGB(px.x, px.y, px.z))
-            return simd_dot(e, lumaWeights)
+        let base = ctx.cached("clarbase") {
+            let luma = low.pixels.map { px -> Float in
+                let e = PipelineColor.encode(RGB(px.x, px.y, px.z))
+                return simd_dot(e, lumaWeights)
+            }
+            return Filters.guided(guide: luma, src: luma, w, h, radius: max(8, max(w, h) / 12), eps: 0.02)
         }
-        let base = Filters.guided(guide: luma, src: luma, w, h, radius: max(8, max(w, h) / 12), eps: 0.02)
         let k = amount * 0.8
         let negBase = LowRes.image(width: w, height: h, pixels: base.map { SIMD4(-k * $0, -k * $0, -k * $0, 0) },
                                    extent: low.extent)
@@ -46,14 +52,25 @@ enum TextureStage {
 
     // MARK: 去霧
 
-    static func dehaze(_ image: CIImage, amount d: Float) -> CIImage {
+    /// 去霧的上游統計：空氣光、暗通道、亮度。不隨去霧量變。
+    private struct HazeField {
+        var airlight: RGB
+        var dark: [Float]
+        var luma: [Float]
+    }
+
+    static func dehaze(_ image: CIImage, amount d: Float, ctx: StageContext) -> CIImage {
         guard d > 0 else { return addHaze(image, amount: -d) }
-        let low = LowRes.sample(image)
+        let low = ctx.sample(image)
         let w = low.width, h = low.height
-        let airlight = estimateAirlight(low)
-        let ratio = low.pixels.map { px in min(px.x / airlight.x, px.y / airlight.y, px.z / airlight.z) }
-        let dark = Filters.minimum(ratio, w, h, max(2, max(w, h) / 128))
-        let luma = low.pixels.map { simd_dot(PipelineColor.encode(RGB($0.x, $0.y, $0.z)), lumaWeights) }
+        let field = ctx.cached("hazefield") { () -> HazeField in
+            let airlight = estimateAirlight(low)
+            let ratio = low.pixels.map { px in min(px.x / airlight.x, px.y / airlight.y, px.z / airlight.z) }
+            let dark = Filters.minimum(ratio, w, h, max(2, max(w, h) / 128))
+            let luma = low.pixels.map { simd_dot(PipelineColor.encode(RGB($0.x, $0.y, $0.z)), lumaWeights) }
+            return HazeField(airlight: airlight, dark: dark, luma: luma)
+        }
+        let airlight = field.airlight, dark = field.dark, luma = field.luma
         let omega = 0.6 * d
         let rough = dark.map { 1 - omega * min(max($0, 0), 1) }
         let t = Filters.guided(guide: luma, src: rough, w, h, radius: max(4, max(w, h) / 20), eps: 0.001)
@@ -71,10 +88,20 @@ enum TextureStage {
     private static func estimateAirlight(_ low: LowRes) -> RGB {
         let minChannel = low.pixels.map { min($0.x, $0.y, $0.z) }
         let dark = Filters.minimum(minChannel, low.width, low.height, max(2, max(low.width, low.height) / 128))
-        let order = dark.indices.sorted { dark[$0] > dark[$1] }.prefix(max(1, dark.count / 1000))
+        // 暗通道最亮的 1‰ 像素的平均色。只要前 k 名：依值由大到小、同值依索引由小到大（與完整排序同序），不排整張圖。
+        let k = max(1, dark.count / 1000)
+        var best: [(value: Float, index: Int)] = []
+        best.reserveCapacity(k + 1)
+        for (i, v) in dark.enumerated() {
+            if best.count == k, v <= best[k - 1].value { continue }
+            var at = best.count
+            while at > 0 && best[at - 1].value < v { at -= 1 }
+            best.insert((v, i), at: at)
+            if best.count > k { best.removeLast() }
+        }
         var sum = RGB.zero
-        for i in order { sum += RGB(low.pixels[i].x, low.pixels[i].y, low.pixels[i].z) }
-        let a = sum / Float(order.count)
+        for entry in best { sum += RGB(low.pixels[entry.index].x, low.pixels[entry.index].y, low.pixels[entry.index].z) }
+        let a = sum / Float(best.count)
         return simd_clamp(a, RGB(repeating: 0.2), RGB(repeating: 1))
     }
 
