@@ -37,7 +37,7 @@ struct RootView: View {
             Button("取消", role: .cancel) {}
         } message: {
             if let old = model.unfinished.last {
-                Text("最舊的是 \(old.photos.count) 張，\(old.savedAt.formatted(.relative(presentation: .named)))存的。")
+                Text("最舊的是 \(old.photos.count) 張，\(old.savedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh-Hant"))))存的。")
             }
         }
         .onOpenURL { url in

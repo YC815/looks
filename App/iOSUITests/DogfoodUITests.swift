@@ -336,6 +336,9 @@ final class DogfoodUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
         snap("picker-two")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.126)).tap()
+        // 未完成已滿 5 個時會先問：確認後擠掉最舊的。
+        let evict = app.buttons["捨棄最舊的，開始新的"]
+        if evict.waitForExistence(timeout: 5) { evict.tap() }
         wait("correction.next", timeout: 60)
         wait("correction.section.fine", timeout: 60)
         snap("picked-batch")

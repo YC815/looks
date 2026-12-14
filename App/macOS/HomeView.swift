@@ -87,7 +87,7 @@ struct HomeView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(snap.photos.count) 張").font(.system(size: 22, weight: .semibold).monospacedDigit())
-                Text("\(snap.step.title)・\(snap.savedAt.formatted(.relative(presentation: .named)))")
+                Text("\(snap.step.title)・\(snap.savedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh-Hant"))))")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)

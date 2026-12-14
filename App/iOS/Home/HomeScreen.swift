@@ -16,11 +16,18 @@ struct HomeScreen: View {
                     .padding(.top, 8)
                 pickTile
                 if !model.unfinished.isEmpty {
-                    VStack(spacing: 10) {
-                        ForEach(Array(model.unfinished.enumerated()), id: \.element.id) { i, snap in
-                            UnfinishedCard(snapshot: snap, index: i)
+                    // 一排橫捲：不管有幾個，只佔一張卡片的高度，「我的 Look」不被推到下面。
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(Array(model.unfinished.enumerated()), id: \.element.id) { i, snap in
+                                UnfinishedCard(snapshot: snap, index: i)
+                                    .containerRelativeFrame(.horizontal) { w, _ in model.unfinished.count == 1 ? w - 40 : w * 0.78 }
+                            }
                         }
+                        .padding(.horizontal, 20)
                     }
+                    .padding(.horizontal, -20)
+                    .scrollClipDisabled()
                 }
                 lookGrid
             }
@@ -135,7 +142,7 @@ struct UnfinishedCard: View {
                     PhotoCell(image: thumb, aspect: 1, radius: 14).frame(width: 64)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(snapshot.photos.count) 張").font(.system(size: 17, weight: .semibold))
-                        Text("\(snapshot.step.title)・\(snapshot.savedAt.formatted(.relative(presentation: .named)))")
+                        Text("\(snapshot.step.title)・\(snapshot.savedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: "zh-Hant"))))")
                             .font(.system(size: 13)).foregroundStyle(.secondary)
                     }
                     Spacer()

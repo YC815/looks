@@ -28,9 +28,10 @@ struct ExportScreen: View {
         }
     }
 
-    /// 單張進存檔頁就直接存；改過再回來也一樣（舊的那份已不是現在的內容）。
+    /// 單張第一次進存檔頁就直接存；存過又改了就先顯示「已存過」，由使用者按「再存」。
     private func autoStartSingle() {
-        guard !session.isBatch, count > 0, !session.isAnalyzing, job == nil else { return }
+        // 存過又改了：不自動再存，讓使用者看到「已存過」再決定。
+        guard !session.isBatch, count > 0, !session.isAnalyzing, job == nil, session.export == nil else { return }
         begin()
     }
 
