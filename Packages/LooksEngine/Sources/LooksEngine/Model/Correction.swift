@@ -1,7 +1,7 @@
 import Foundation
 
 public enum CorrectionFlag: String, Codable, Sendable, Equatable {
-    case backlit, silhouette, night, mixedLight, largeAdjustment, clipped, noMetadata
+    case backlit, silhouette, night, mixedLight, largeAdjustment, clipped, noMetadata, blurry
 }
 
 public struct CorrectionStep<Value: Codable & Sendable & Equatable>: Codable, Sendable, Equatable {

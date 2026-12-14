@@ -66,6 +66,13 @@ func tintCastIsCorrected(tint: Double) {
     #expect(a.masks.subject != nil)
 }
 
+// 沒有主體遮罩（模擬器）的逆光：中央加權會把亮天空當主體，不准因此壓暗曝光。
+@Test func unmaskedBacklitSceneIsNeverDarkened() {
+    let image = Synthetic.subjectScene(background: 0.7, subject: 0.08, texture: 0.4)
+    let a = PhotoAnalyzer(tuning: .standard, maskProvider: NoMaskProvider()).analyze(image, metadata: dayMetadata)
+    #expect(a.correction.exposure.value >= 0)
+}
+
 @Test func silhouetteIsNotRescued() throws {
     let a = try #require(syntheticScenes().first { $0.name == "silhouette" }).analyze()
     #expect(a.correction.foregroundRescue.value == 0)
@@ -153,4 +160,45 @@ func tintCastIsCorrected(tint: Double) {
     }
     #expect(sample(80, 10) > 0.9)    // 下方中央：主體
     #expect(sample(80, 110) < 0.1)   // 上方：背景
+}
+
+// 模糊：慢快門且畫面沒有任何銳利處才標；快快門、沒 EXIF、有銳利處都不標。
+@Suite("模糊標記")
+struct BlurFlagTests {
+    /// 像素是漸層加小雜訊：沒有邊緣，等同晃糊後的畫面。
+    private let smooth = Synthetic.gray(lo: 0.05, hi: 0.4)
+    /// 大量硬邊（棋盤）：銳利。
+    private let sharp = Synthetic.image { x, y in
+        let v: Float = ((x / 4) + (y / 4)) % 2 == 0 ? 0.08 : 0.45
+        return (v, v, v)
+    }
+    private func slow(_ t: Double) -> PhotoMetadata {
+        PhotoMetadata(captureDate: dayMetadata.captureDate, iso: 800, exposureTime: t, brightnessValue: 3)
+    }
+    private func flags(_ image: CIImage, _ metadata: PhotoMetadata) -> [CorrectionFlag] {
+        PhotoAnalyzer(tuning: .standard, maskProvider: FixedMaskProvider()).analyze(image, metadata: metadata).correction.flags
+    }
+
+    @Test func slowShutterAndNothingSharpIsBlurry() {
+        #expect(flags(smooth, slow(1.0 / 15)).contains(.blurry))
+    }
+
+    @Test func fastShutterIsNeverBlurry() {
+        #expect(!flags(smooth, slow(1.0 / 500)).contains(.blurry))
+    }
+
+    @Test func missingExifIsNeverBlurry() {
+        #expect(!flags(smooth, PhotoMetadata()).contains(.blurry))
+    }
+
+    @Test func slowShutterWithSharpEdgesIsNotBlurry() {
+        #expect(!flags(sharp, slow(1.0 / 15)).contains(.blurry))
+    }
+
+    @Test func blurryPhotoGoesToReviewList() {
+        let a = PhotoAnalyzer(tuning: .standard, maskProvider: FixedMaskProvider())
+            .analyze(smooth, metadata: slow(1.0 / 15))
+        #expect(a.correction.needsReview())
+        #expect(a.correction.flags.first == .blurry)
+    }
 }

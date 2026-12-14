@@ -44,8 +44,12 @@ public struct PhotoAnalyzer: Sendable {
         if backlight.silhouette { flags.insert(.silhouette) }
 
         // 逆光時背景（天空）交給相機的曝光，全域曝光與白點都不動，只救前景。
+        // 沒有主體遮罩（模擬器、Vision 失敗）時無從分辨前景與天空；畫面明暗兩極，就當成可能的逆光：
+        // 中央加權會把亮天空誤當主體往下拉，所以只許提亮、不准壓暗（白點只會提亮，照常處理）。
         let rescued = backlight.rescue > 0
-        let ev = rescued ? 0 : exposure(balanced, thumb, region: region, measureSubject: !backlight.silhouette, night: night)
+        let ambiguousBacklight = region == nil && Self.isBimodal(balanced, tuning: tuning)
+        var ev = rescued ? 0 : exposure(balanced, thumb, region: region, measureSubject: !backlight.silhouette, night: night)
+        if ambiguousBacklight { ev = max(ev, 0) }
         correction.exposure.value = ev
         var remap = blackWhite(balanced, ev: ev, night: night)
         if rescued { remap.white = 0 }
@@ -54,12 +58,14 @@ public struct PhotoAnalyzer: Sendable {
 
         if night >= tuning.nightScoreThreshold { flags.insert(.night) }
         addAssessmentFlags(&flags, thumb, stats, correction: correction, metadata: metadata)
+        if isBlurry(thumb, stats, metadata: metadata) { flags.insert(.blurry) }
         correction.flags = Self.flagOrder.filter(flags.contains)
         correction.confidence = max(0, 1 - correction.flags.reduce(0) { $0 + (tuning.flagPenalty[$1] ?? 0) })
 
         let features = makeFeatures(thumb, gains: gains, correction: correction, raw: raw, metadata: metadata,
                                     illuminant: balance.illuminant, night: night, sunset: sunset)
         var diagnostics = backlight.info
+        diagnostics["sharpness"] = SceneAnalysis.sharpness(thumb, stats, rank: tuning.blurTileRank)
         diagnostics["lightSpread"] = SceneAnalysis.lightSpread(thumb, stats, tuning: tuning) ?? -1
         diagnostics["warmFraction"] = sunsetEvidence(stats)
         diagnostics["nightScore"] = night
@@ -69,7 +75,7 @@ public struct PhotoAnalyzer: Sendable {
     }
 
     static let flagOrder: [CorrectionFlag] = [
-        .backlit, .silhouette, .night, .mixedLight, .largeAdjustment, .clipped, .noMetadata,
+        .blurry, .backlit, .silhouette, .night, .mixedLight, .largeAdjustment, .clipped, .noMetadata,
     ]
 
     func sunsetEvidence(_ s: PixelStats) -> Double { SceneAnalysis.warmFraction(s) }
@@ -101,6 +107,14 @@ public struct PhotoAnalyzer: Sendable {
 
     struct Backlight { var rescue = 0.0, silhouette = false, info: [String: Double] = [:] }
 
+    static func isBimodal(_ y: [Float], tuning: AnalysisTuning) -> Bool {
+        isBimodal(SceneAnalysis.bimodality(y), tuning: tuning)
+    }
+
+    static func isBimodal(_ bi: (lowMass: Double, highMass: Double, separation: Double), tuning: AnalysisTuning) -> Bool {
+        min(bi.lowMass, bi.highMass) >= tuning.bimodalMinMass && bi.separation >= tuning.bimodalSeparationEV
+    }
+
     func assessBacklight(_ y: [Float], region: [Bool]?, night: Double) -> Backlight {
         guard let region,
               let subject = SceneAnalysis.median(y, in: region, keep: true),
@@ -114,8 +128,7 @@ public struct PhotoAnalyzer: Sendable {
         let silhouette = subject < tuning.silhouetteMedian && gap >= tuning.silhouetteGapEV
             && detail < tuning.silhouetteDetailEVStd
         if silhouette { return Backlight(rescue: 0, silhouette: true, info: info) }
-        let bimodal = min(bi.lowMass, bi.highMass) >= tuning.bimodalMinMass
-            && bi.separation >= tuning.bimodalSeparationEV
+        let bimodal = Self.isBimodal(bi, tuning: tuning)
         guard bimodal, gap >= tuning.backlitGapEV, night < tuning.nightScoreThreshold else { return Backlight(info: info) }
         return Backlight(rescue: clamp(0.4 + 0.3 * (gap - tuning.backlitGapEV), 1, lower: 0.4), info: info)
     }
@@ -167,6 +180,13 @@ public struct PhotoAnalyzer: Sendable {
         let clipped = (0..<t.count).filter { max(t.rgb[$0 * 3], t.rgb[$0 * 3 + 1], t.rgb[$0 * 3 + 2]) >= 0.97 }.count
         if Double(clipped) / Double(t.count) > tuning.clippedFraction { flags.insert(.clipped) }
         if metadata.isEmpty { flags.insert(.noMetadata) }
+    }
+
+    /// 嚴重模糊：快門慢到手持會糊（EXIF 曝光時間 ≥ `blurSlowShutter`），而且畫面找不到銳利的地方。
+    /// 沒有 EXIF 或快門夠快一律不標；三腳架長曝光的畫面仍有銳利邊緣，也不會標。
+    func isBlurry(_ t: Thumbnail, _ s: PixelStats, metadata: PhotoMetadata) -> Bool {
+        guard let time = metadata.exposureTime, time >= tuning.blurSlowShutter else { return false }
+        return SceneAnalysis.sharpness(t, s, rank: tuning.blurTileRank) < tuning.blurMaxSharpness
     }
 
     // MARK: 特徵與遮罩

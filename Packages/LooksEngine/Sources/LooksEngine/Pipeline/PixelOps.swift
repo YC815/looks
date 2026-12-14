@@ -69,7 +69,8 @@ enum PixelOps {
         let v = sat(amount)
         return labOp { lab in
             let lch = PipelineColor.labToLCh(lab)
-            let low = 1 - PipelineColor.smoothstep(0, 0.25, lch.y)
+            // 近中性像素（彩度 < 0.02 完全不動、0.07 以上全權重）的那一點色是雜訊或反光，放大只會把黑輪胎染色。
+            let low = (1 - PipelineColor.smoothstep(0, 0.25, lch.y)) * neutralGuard(chroma: lch.y, lightness: lch.x)
             let skin = 1 - 0.5 * (PipelineColor.smoothstep(15, 30, lch.z) - PipelineColor.smoothstep(75, 90, lch.z))
             let k = max(1 + v * low * skin, 0)
             return RGB(lab.x, lab.y * k, lab.z * k)
@@ -131,7 +132,12 @@ enum PixelOps {
         return weights
     }
 
-    static func chromaWeight(_ c: Float) -> Float { PipelineColor.smoothstep(0.01, 0.06, c) }
+    /// 近中性像素的淡出，混色器與鮮豔度共用：亮處彩度 0.02 以下為 0、0.07 以上為 1；
+    /// 暗處（Oklab L ≤ 0.3）門檻上移到 0.035／0.09，因為深色物體（黑輪胎、柏油）的一點色偏在暗處最顯眼，不該被放大。
+    static func neutralGuard(chroma c: Float, lightness l: Float) -> Float {
+        let dark = 1 - PipelineColor.smoothstep(0.3, 0.6, l)
+        return PipelineColor.smoothstep(0.02 + 0.015 * dark, 0.07 + 0.02 * dark, c)
+    }
 
     static func mixer(_ mixer: ColorMixer) -> PixelFunc? {
         let bands = [mixer.red, mixer.orange, mixer.yellow, mixer.green,
@@ -142,7 +148,7 @@ enum PixelOps {
         let lum = SIMD8<Float>((0..<8).map { sat(bands[$0].luminance) * 0.25 })
         return { c in
             let lch = PipelineColor.toOklch(c)
-            let w = bandWeights(hue: lch.z) * chromaWeight(lch.y)
+            let w = bandWeights(hue: lch.z) * neutralGuard(chroma: lch.y, lightness: lch.x)
             let dh = (w * hue).sum(), ds = (w * satur).sum(), dl = (w * lum).sum()
             if dh == 0 && ds == 0 && dl == 0 { return c }
             let out = RGB(lch.x + dl, lch.y * max(1 + ds, 0), lch.z + dh)

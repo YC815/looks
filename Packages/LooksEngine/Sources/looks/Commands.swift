@@ -191,6 +191,73 @@ enum Commands {
         print("\n最小與校正後色差 \(String(format: "%.2f", (toBase.map { $0 / count }).min() ?? 0))，最小兩兩色差 \(String(format: "%.2f", offDiagonal.min() ?? 0))")
     }
 
+    // MARK: neutral-dark
+
+    /// 每張照片、每個內建 Look：校正後近中性深色像素的彩度變化（平均彩度 ×100，括號內 p95）。
+    static func neutralDark(input: URL) throws {
+        let urls = try ImageLoader.imageURLs(in: input)
+        let analyzer = PhotoAnalyzer(), renderer = Renderer()
+        let looks = BuiltinLooks.all
+        print("近中性深色像素（校正後 L<0.45、彩度<0.04）的 Oklab 彩度 ×100：校正後 → 各 Look 平均（p95）")
+        var sums = [Double](repeating: 0, count: looks.count + 1)
+        var count = 0.0
+        for url in urls {
+            let photo = try LoadedPhoto(url, maxEdge: 600)
+            let analysis = photo.analyze(analyzer)
+            func render(_ look: Look) -> CIImage {
+                renderer.render(photo.image, correction: analysis.correction, look: look,
+                                application: LookApplication(), delta: nil, masks: analysis.masks)
+            }
+            let base = render(.neutral)
+            var line = url.deletingPathExtension().lastPathComponent
+            var baseChroma = 0.0
+            var cols: [String] = []
+            for (i, look) in looks.enumerated() {
+                let s = try NeutralDarkStats.measure(base: base, rendered: render(look))
+                baseChroma = s.baseChroma
+                sums[i + 1] += s.chroma * 100
+                cols.append(String(format: "%@ %.1f(%.1f)", look.name, s.chroma * 100, s.chromaP95 * 100))
+            }
+            sums[0] += baseChroma * 100; count += 1
+            line += String(format: "  基準 %.1f  ", baseChroma * 100) + cols.joined(separator: "  ")
+            print(line)
+        }
+        print("平均  基準 \(String(format: "%.2f", sums[0] / count))  " + looks.enumerated().map {
+            "\($1.name) \(String(format: "%.2f", sums[$0 + 1] / count))" }.joined(separator: "  "))
+    }
+
+    // MARK: probe
+
+    /// 量某區域（正規化座標，左上為原點）在 原圖／校正後／每個內建 Look 的 Oklab 統計，並輸出放大並排的裁切圖。
+    static func probe(photo url: URL, rect r: [Double], output: URL) throws {
+        let photo = try LoadedPhoto(url, maxEdge: 1600)
+        let analysis = photo.analyze(PhotoAnalyzer())
+        let renderer = Renderer()
+        let ext = photo.image.extent
+        func render(_ look: Look?) -> CIImage {
+            guard let look else { return photo.image }
+            return renderer.render(photo.image, correction: analysis.correction, look: look,
+                                   application: LookApplication(), delta: nil, masks: analysis.masks)
+        }
+        let items: [(String, Look?)] = [("原圖", nil), ("校正後", .neutral)] + BuiltinLooks.all.map { ($0.name, $0) }
+        let crop = CGRect(x: ext.minX + r[0] * ext.width, y: ext.minY + (1 - r[3]) * ext.height,
+                          width: (r[2] - r[0]) * ext.width, height: (r[3] - r[1]) * ext.height)
+        var cells: [CIImage] = []
+        for (name, look) in items {
+            let img = render(look)
+            let s = try RegionStats.measure(img, x0: r[0], y0: r[1], x1: r[2], y1: r[3], maxSide: 1600)
+            print(String(format: "%@ L %.3f  平均彩度 %.4f  色偏 %.4f @ %.0f°", name, s.lightness, s.meanChroma, s.castChroma, s.castHue))
+            let scale = 400 / max(crop.width, crop.height)
+            cells.append(img.cropped(to: crop).transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
+                .transformed(by: CGAffineTransform(scaleX: scale, y: scale)))
+        }
+        let cell = cells[0].extent
+        let sheet = grid(cells, cell: cell)
+        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ImageExporter.jpeg(sheet, context: Renderer.makeContext()).write(to: output)
+        print("已輸出 \(output.path)（原圖、校正後、\(BuiltinLooks.all.map(\.name).joined(separator: "、"))）")
+    }
+
     // MARK: 參考圖
 
     static func similar(reference: URL, output: URL) throws {

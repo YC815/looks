@@ -190,4 +190,29 @@ enum SceneAnalysis {
         let m = v.reduce(0, +) / Double(v.count)
         return (v.reduce(0) { $0 + ($1 - m) * ($1 - m) } / Double(v.count)).squareRoot()
     }
+
+    /// 清晰度：縮圖編碼亮度分成 8×8 格，每格取相鄰像素差的第 95 百分位，回傳由大到小排第 `rank` 格的值。
+    /// 只要畫面上有幾塊地方是銳利的（主體、天際線）分數就高；動態模糊或失焦時每一格都沒有銳利邊緣。
+    /// 不用整張圖的百分位：藍天、淺景深背景占大半的照片整體梯度本來就小。
+    static func sharpness(_ t: Thumbnail, _ s: PixelStats, rank: Int) -> Double {
+        let w = t.width, h = t.height
+        let n = 8
+        guard w >= n * 4, h >= n * 4 else { return 1 }
+        let enc = s.luma.map { Float(Color.encode(Double($0))) }
+        var scores: [Double] = []
+        for ty in 0..<n {
+            for tx in 0..<n {
+                var grads: [Float] = []
+                for y in (ty * h / n)..<min(h - 1, (ty + 1) * h / n) {
+                    for x in (tx * w / n)..<min(w - 1, (tx + 1) * w / n) {
+                        let i = y * w + x
+                        grads.append(max(abs(enc[i + 1] - enc[i]), abs(enc[i + w] - enc[i])))
+                    }
+                }
+                scores.append(percentile(grads, 0.95))
+            }
+        }
+        scores.sort(by: >)
+        return scores[min(max(rank, 1), scores.count) - 1]
+    }
 }

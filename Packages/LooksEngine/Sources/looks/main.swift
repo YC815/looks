@@ -7,6 +7,8 @@ let usage = """
   looks analyze <照片資料夾> <輸出.json>
   looks contact-sheet <照片資料夾> <輸出資料夾> [--looks <.look 資料夾>] [--cell <每格長邊像素，預設 600>]
   looks look-distance <照片資料夾> [--looks <.look 資料夾>]
+  looks probe <照片> <x0> <y0> <x1> <y1> <輸出.jpg>   （區域用 0…1 正規化座標，左上為原點）
+  looks neutral-dark <照片資料夾>   （近中性深色像素在各內建 Look 下的彩度）
   looks similar <參考圖> <輸出.look>
   looks hald-identity <輸出.png>
   looks hald-extract <色卡> <輸出.look>
@@ -54,6 +56,14 @@ case "contact-sheet":
     run(2) { try Commands.contactSheet(input: url($0[0]), output: url($0[1]), looks: looksFolder, cellEdge: cellEdge) }
 case "look-distance":
     run(1) { try Commands.lookDistance(input: url($0[0]), looks: looksFolder) }
+case "probe":
+    run(6) { a in
+        let r = a[1...4].compactMap(Double.init)
+        guard r.count == 4 else { fail("座標必須是數字\n" + usage) }
+        try Commands.probe(photo: url(a[0]), rect: r, output: url(a[5]))
+    }
+case "neutral-dark":
+    run(1) { try Commands.neutralDark(input: url($0[0])) }
 case "similar":
     run(2) { try Commands.similar(reference: url($0[0]), output: url($0[1])) }
 case "hald-identity":

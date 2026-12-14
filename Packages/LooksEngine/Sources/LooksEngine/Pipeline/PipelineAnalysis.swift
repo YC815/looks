@@ -75,7 +75,7 @@ public enum PipelineAnalysis {
         let i = band.rawValue
         return weightImage(image) { c in
             let lch = PipelineColor.toOklch(c)
-            return PixelOps.bandWeights(hue: lch.z)[i] * PixelOps.chromaWeight(lch.y)
+            return PixelOps.bandWeights(hue: lch.z)[i] * PixelOps.neutralGuard(chroma: lch.y, lightness: lch.x)
         }
     }
 

@@ -48,7 +48,8 @@ enum Synthetic {
     /// 暗底加少量亮點。
     static func nightScene() -> CIImage {
         image { x, y in
-            let spot = (x * 7 + y * 13) % 97 == 0
+            // 3×3 的亮點排成格子（路燈、招牌）：三腳架長曝光的畫面，燈的邊緣是銳利的。
+            let spot = x % 16 < 3 && y % 16 < 3
             let v: Float = spot ? 0.8 : 0.003 * (1 + 0.3 * noise(x, y))
             return (v, v * 0.95, v * 0.8)
         }

@@ -108,6 +108,30 @@ struct BuiltinLooksTests {
         for rgb in ink { #expect(max(rgb[0], rgb[1], rgb[2]) - min(rgb[0], rgb[1], rgb[2]) <= 12, "\(rgb)") }
     }
 
+    /// 從黑到白的灰階，套每個 Look 後各級的 Oklab 彩度上限。清透與霧面必須接近中性；有分色調的 Look 給含蓄的上限。
+    /// 上限 = 實測最大值加一點餘裕（8-bit 量化本身會帶 0.002 左右）。
+    @Test func grayRampStaysNearNeutral() {
+        let caps: [String: Float] = ["清透": 0.006, "林蔭": 0.04, "藍調": 0.06, "霧面": 0.03, "暮色": 0.065, "墨影": 0.01]
+        let ramp: [Patch] = stride(from: 0, through: 255, by: 15).map { (UInt8($0), UInt8($0), UInt8($0)) }
+        for look in BuiltinLooks.all {
+            let worst = render(look, chart: ramp).map(oklabChroma).max() ?? 0
+            #expect(worst <= caps[look.name]!, "\(look.name) 灰階最大彩度 \(worst)")
+        }
+    }
+
+    /// 近中性的深色（黑輪胎、柏油：帶一點點藍或黃的暗灰）：清透與霧面不該把那點色放大。
+    @Test func nearNeutralDarksAreNotAmplifiedByCleanLooks() {
+        let darks: [Patch] = [(36, 38, 44), (28, 30, 36), (48, 50, 56), (60, 58, 52), (40, 42, 50), (70, 74, 82), (24, 26, 32)]
+        for name in ["清透", "霧面"] {
+            let look = BuiltinLooks.all.first { $0.name == name }!
+            let before = render(.neutral, chart: darks).map(oklabChroma)
+            let after = render(look, chart: darks).map(oklabChroma)
+            for (k, (b, a)) in zip(before, after).enumerated() {
+                #expect(a <= b * 1.25 + 0.004, "\(name) 暗灰 \(darks[k])：彩度 \(b) → \(a)")
+            }
+        }
+    }
+
     /// 黃金圖：程式產生的色卡，每個 Look 套 100% 後的色塊中心值與 Fixtures 比對。
     /// 質感（顆粒、暗角）依空間與隨機，另外不入黃金圖。重新產生：`UPDATE_GOLDEN=1 swift test --filter golden`。
     @Test func goldenChartMatchesFixture() throws {
@@ -131,6 +155,11 @@ struct BuiltinLooksTests {
             }
         }
     }
+}
+
+private func oklabChroma(_ rgb: [Int]) -> Float {
+    let lab = PipelineColor.toOklab(PipelineColor.decode(PipelineColor.RGB(rgb.map { Float($0) / 255 })))
+    return hypotf(lab.y, lab.z)
 }
 
 private extension JSONEncoder {

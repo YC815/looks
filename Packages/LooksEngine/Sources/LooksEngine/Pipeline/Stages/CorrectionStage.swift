@@ -6,7 +6,7 @@ enum CorrectionStage {
     typealias RGB = PipelineColor.RGB
     /// 目標：主體中位亮度（立方根域，約等於 Oklab L）。
     static let targetLightness: Float = 0.58
-    static let maxEV: Float = 3
+    static let maxEV: Float = 2
     /// 提亮後最亮不超過目標的這個倍數。
     static let ceiling: Float = 1.05
     static let minSubjectArea: Float = 0.005

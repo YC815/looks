@@ -43,7 +43,7 @@ public struct AnalysisTuning: Sendable {
     public var nightExposureTarget: ClosedRange<Double> = 0.004...0.05
     public var maxExposureUp = 1.5
     public var maxExposureDown = 1.5
-    public var nightMaxExposureDown = 0.5
+    public var nightMaxExposureDown = 0.0
     /// 提亮後第 99 百分位亮度不超過此值。
     public var highlightCeiling = 1.1
     /// 主體遮罩面積佔比的可用範圍；之外視為不可靠，改用中央加權。
@@ -78,6 +78,14 @@ public struct AnalysisTuning: Sendable {
     public var sunsetHours: [ClosedRange<Double>] = [5.0...7.5, 16.5...19.5]
     public var sunsetScoreThreshold = 0.5
 
+    // MARK: 模糊
+    /// 曝光時間（秒）達此值以上才可能是手持晃糊（1/20 秒）。
+    public var blurSlowShutter = 1.0 / 20
+    /// 縮圖 8×8 格中，銳利度排第幾名的那一格代表「畫面有沒有銳利處」（見 `SceneAnalysis.sharpness`）。
+    public var blurTileRank = 6
+    /// 該格銳利度低於此值才算糊。實拍 20 張：IMG_0953（1/15 秒）0.160；其餘 19 張 0.167–0.49，其中慢快門的只有 IMG_9985（1/25 秒夜騎，主體清楚）0.173。真正把 0953 與其他張分開的是快門門檻，清晰度只負責排除三腳架長曝光。
+    public var blurMaxSharpness = 0.2
+
     // MARK: 標記
     /// 實拍 20 張的最大值 1.27（日照加陰影），門檻 2.0 只留給極端情況，寧可漏報。
     public var mixedLightSpread = 2.0
@@ -89,7 +97,7 @@ public struct AnalysisTuning: Sendable {
     public var reviewConfidence = 0.75
     public var flagPenalty: [CorrectionFlag: Double] = [
         .backlit: 0.15, .silhouette: 0.35, .night: 0.10, .mixedLight: 0.2,
-        .largeAdjustment: 0.2, .clipped: 0.15, .noMetadata: 0.05,
+        .largeAdjustment: 0.2, .clipped: 0.15, .noMetadata: 0.05, .blurry: 0.3,
     ]
 
     // MARK: 批次
