@@ -9,6 +9,7 @@ public enum LookFileError: Error, Equatable {
 /// Look <-> JSON，副檔名 `.look`。
 /// 檔案含 `schemaVersion`；沒有這個欄位的舊檔視為版本 1。
 /// 解碼時缺的欄位一律補中性值，所以舊版 app 寫的檔、之後新增欄位前的檔都讀得進來。
+/// 舊檔的光線參數（曝光、亮部、陰影、白、黑）讀進來時換算成亮度曲線。
 public enum LookFile {
     public static let fileExtension = "look"
     public static let schemaVersion = 1
@@ -26,7 +27,8 @@ public enum LookFile {
         let found = (object.removeValue(forKey: "schemaVersion") as? Int) ?? 1
         guard found <= schemaVersion else { throw LookFileError.newerSchema(found: found, supported: schemaVersion) }
         let merged = merge(object, over: try jsonObject(of: Look.neutral))
-        return try JSONDecoder().decode(Look.self, from: JSONSerialization.data(withJSONObject: merged))
+        // 光線屬於每張照片（第一段）；舊檔裡的光線參數換算成亮度曲線，外觀不變（見 `Look.foldingLight`）。
+        return try JSONDecoder().decode(Look.self, from: JSONSerialization.data(withJSONObject: merged)).foldingLight()
     }
 
     public static func read(_ url: URL) throws -> Look { try decode(Data(contentsOf: url)) }

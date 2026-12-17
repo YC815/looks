@@ -23,17 +23,76 @@ enum ColorCubeBaker {
             DispatchQueue.concurrentPerform(iterations: n) { b in
                 for g in 0..<n {
                     for r in 0..<n {
-                        let v = PipelineColor.encode(f(PipelineColor.RGB(axis[r], axis[g], axis[b])))
+                        let v = f(PipelineColor.RGB(axis[r], axis[g], axis[b]))
                         let i = ((b * n + g) * n + r) * 4
-                        out[i] = PipelineColor.clamp01(v.x)
-                        out[i + 1] = PipelineColor.clamp01(v.y)
-                        out[i + 2] = PipelineColor.clamp01(v.z)
-                        out[i + 3] = 1
+                        out[i] = v.x; out[i + 1] = v.y; out[i + 2] = v.z; out[i + 3] = 1
                     }
                 }
             }
         }
+        let tails = Tails(size: n, linearRGBA: buffer.data)
+        buffer.data.withUnsafeMutableBufferPointer { raw in
+            nonisolated(unsafe) let out = raw
+            DispatchQueue.concurrentPerform(iterations: n) { b in
+                for i in stride(from: b * n * n * 4, to: (b + 1) * n * n * 4, by: 4) {
+                    let v = PipelineColor.encode(tails(PipelineColor.RGB(out[i], out[i + 1], out[i + 2])))
+                    out[i] = PipelineColor.clamp01(v.x)
+                    out[i + 1] = PipelineColor.clamp01(v.y)
+                    out[i + 2] = PipelineColor.clamp01(v.z)
+                }
+            }
+        }
         return buffer.data
+    }
+
+    /// 一組逐像素運算的兩端收尾：白被推過 1、深色被壓到 0 以下時，整組改成柔和收尾，
+    /// 不硬切成死白、死黑（見 `Rolloff`、`Toe`）。
+    struct Tails {
+        let rolloff: Rolloff?
+        let toe: Toe?
+
+        /// `linearRGBA`：格點的線性輸出，紅色變動最快。
+        /// 亮部只看灰階軸（r = g = b）：略帶色的近白、飽和色被推過 1 不牽動整張的亮部，超出的部分照舊夾住。
+        /// 暗部看近中性格點（三軸索引相差不超過 n/8）：樹叢的暗綠、柏油這類略帶色的深色被壓到 0 以下才是常見的死黑；
+        /// 暗部收尾只動線性 0.02 以下的通道，不影響其他顏色。
+        init(size n: Int, linearRGBA data: [Float]) {
+            func value(_ r: Int, _ g: Int, _ b: Int) -> PipelineColor.RGB? {
+                let i = ((b * n + g) * n + r) * 4
+                let v = PipelineColor.RGB(data[i], data[i + 1], data[i + 2])
+                return v.x.isFinite && v.y.isFinite && v.z.isFinite ? v : nil
+            }
+            var peak: Float = 0, floor: Float = 0
+            let spread = max(1, n / 8)
+            for b in 0..<n {
+                if let v = value(b, b, b) { peak = max(peak, v.max()) }
+                for g in max(0, b - spread)...min(n - 1, b + spread) {
+                    for r in max(0, b - spread)...min(n - 1, b + spread) where abs(r - g) <= spread {
+                        if let v = value(r, g, b) { floor = min(floor, v.min()) }
+                    }
+                }
+            }
+            rolloff = Rolloff(peak: peak)
+            toe = Toe(floor: floor)
+        }
+
+        init(_ f: PixelFunc, size n: Int) {
+            let step = 1 / Float(n - 1)
+            let axis = (0..<n).map { PipelineColor.decode(Float($0) * step) }
+            var data = [Float](repeating: 0, count: n * n * n * 4)
+            for b in 0..<n { for g in 0..<n { for r in 0..<n {
+                let v = f(PipelineColor.RGB(axis[r], axis[g], axis[b]))
+                let i = ((b * n + g) * n + r) * 4
+                data[i] = v.x; data[i + 1] = v.y; data[i + 2] = v.z
+            } } }
+            self.init(size: n, linearRGBA: data)
+        }
+
+        func callAsFunction(_ c: PipelineColor.RGB) -> PipelineColor.RGB {
+            var v = c
+            if let rolloff { v = rolloff(v) }
+            if let toe { v = toe(v) }
+            return v
+        }
     }
 
     /// `ctx.cache` 有值時（開啟快取），同一個 `name`（運算參數簽章）+ 尺寸的查色表在全域共用快取裡只烘一次。

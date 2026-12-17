@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class IndependentFixUITests: XCTestCase {
     var app: XCUIApplication!
-    private let photos = "/Users/yushunchen/.z/pr/color-coach/samples/photos"
+    private let photos = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("samples/photos").path
     private let shotDir = "/private/tmp/claude-501/s/050922075253/scratchpad/ios-fix"
 
     override func setUp() {

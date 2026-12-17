@@ -2,29 +2,66 @@ import SwiftUI
 import AppKit
 import LooksEngine
 
-/// 步驟三中間：整批成品縮圖與每張存檔狀態。按住任一張看原圖。
+/// 存檔頁中間的版面。單張顯示整張成品（原比例、預覽解析度）；多張用縮圖格，張數少時格子放大。
+enum ExportLayout: Equatable {
+    case single
+    case grid(tile: CGFloat)
+
+    init(photoCount: Int) {
+        switch photoCount {
+        case ...1: self = .single
+        case 2...4: self = .grid(tile: 300)
+        default: self = .grid(tile: 160)
+        }
+    }
+}
+
+/// 步驟三中間：成品與每張存檔狀態。按住看原圖。
 struct ExportOverview: View {
     let session: EditSession
     @State private var peek: UUID?
 
-    /// 張數少時放大，不要一小排縮圖配一大片黑。
-    private var tileSize: CGFloat {
-        switch session.orderedPhotos.count {
-        case ...1: 560
-        case 2...4: 300
-        default: 160
+    var body: some View {
+        Group {
+            switch ExportLayout(photoCount: session.orderedPhotos.count) {
+            case .single: single
+            case .grid(let tile): grid(tile)
+            }
+        }
+        .accessibilityIdentifier("export.overview")
+        .task { session.scheduleRender() }
+    }
+
+    /// 單張：用編輯畫面同一張全幅預覽，不裁切。
+    @ViewBuilder private var single: some View {
+        if let e = session.orderedPhotos.first {
+            let preview = session.preview
+            let shown = peek == e.id && preview.originalPhotoID == e.id ? preview.original : nil
+            ZStack {
+                if let img = shown ?? (preview.photoID == e.id ? preview.image : nil) {
+                    Image(decorative: img, scale: 1).resizable().interpolation(.high).scaledToFit()
+                        .overlay { statusMark(session.currentExport?.statuses[e.id]) }
+                } else {
+                    ProgressView()
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onLongPressGesture(minimumDuration: 0.25, perform: {}, onPressingChanged: { peek = $0 ? e.id : nil })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(e.name)
+            .accessibilityValue(statusText(session.currentExport?.statuses[e.id]))
         }
     }
 
-    var body: some View {
+    private func grid(_ tile: CGFloat) -> some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize, maximum: tileSize * 1.5), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: tile, maximum: tile * 1.5), spacing: 12)], spacing: 12) {
                 ForEach(session.orderedPhotos) { e in cell(e) }
             }
             .padding(16)
         }
-        .accessibilityIdentifier("export.overview")
-        .task { session.scheduleRender() }
     }
 
     private func cell(_ e: PhotoEntry) -> some View {
@@ -41,6 +78,15 @@ struct ExportOverview: View {
         .overlay(RoundedRectangle(cornerRadius: 10)
             .stroke(Tokens.Palette.clipHighlight, lineWidth: isFailed(status) ? 2.5 : 0))
         .onLongPressGesture(minimumDuration: 0.25, perform: {}, onPressingChanged: { peek = $0 ? e.id : nil })
+    }
+
+    private func statusText(_ s: ExportJob.Status?) -> String {
+        switch s {
+        case .running: "存檔中"
+        case .done: "已存"
+        case .failed: "失敗"
+        default: ""
+        }
     }
 
     private func isFailed(_ s: ExportJob.Status?) -> Bool { if case .failed = s { true } else { false } }

@@ -2,7 +2,7 @@ import XCTest
 import Vision
 import CoreImage
 import LooksEngine
-@testable import Looks_iOS
+@testable import Looks
 
 @MainActor
 final class PhoneTests: XCTestCase {
@@ -153,7 +153,7 @@ final class PhoneTests: XCTestCase {
 
     // MARK: 新增 Look 的四條路（補測）
 
-    private let samples = "/Users/yushunchen/.z/pr/color-coach/samples"
+    private let samples = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("samples").path
 
     private func sampleImage() -> SampleImage {
         let url = URL(fileURLWithPath: "\(samples)/photos/IMG_0046.HEIC")

@@ -124,6 +124,14 @@ public struct AnalysisTuning: Sendable {
     /// 共同目標範圍取各張數值的這兩個百分位。
     public var targetPercentiles = (0.2, 0.8)
 
+    // MARK: 光線（亮部、陰影）
+    /// 統一到範圍：校正後的 Oklab L 第 2 百分位低於下限才提陰影、第 98 百分位高於上限才壓亮部；範圍內不動。
+    /// 夜景、剪影、已救前景的照片不動（暗是光線個性，或救前景已處理）。
+    public var toneShadowFloor = 0.06
+    public var toneShadowMax = 0.3
+    public var toneHighlightCeiling = 0.95
+    public var toneHighlightMax = 0.4
+
     public static let standard = AnalysisTuning()
     public init() {}
 }

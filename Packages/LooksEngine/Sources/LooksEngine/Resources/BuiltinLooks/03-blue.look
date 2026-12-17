@@ -1,102 +1,139 @@
 {
-  "basic": {
-    "blacks": -0.2,
-    "contrast": 0.3,
-    "exposure": -0.2,
-    "highlights": 0,
-    "saturation": 0.05,
-    "shadows": 0,
-    "temperature": -0.4,
-    "tint": 0,
-    "vibrance": 0,
-    "whites": 0
+  "basic" : {
+    "blacks" : 0,
+    "contrast" : 0,
+    "exposure" : 0,
+    "highlights" : 0,
+    "saturation" : 0.050000000000000003,
+    "shadows" : 0,
+    "temperature" : -0.40000000000000002,
+    "tint" : 0,
+    "vibrance" : 0,
+    "whites" : 0
   },
-  "curves": {
-    "blue": [],
-    "green": [],
-    "luma": [
+  "curves" : {
+    "blue" : [
+
+    ],
+    "green" : [
+
+    ],
+    "luma" : [
       {
-        "x": 0.3,
-        "y": 0.24
+        "x" : 0,
+        "y" : 0
       },
       {
-        "x": 0.6,
-        "y": 0.57
+        "x" : 0.050000000000000003,
+        "y" : 0
       },
       {
-        "x": 0.85,
-        "y": 0.86
+        "x" : 0.105,
+        "y" : 0.031
+      },
+      {
+        "x" : 0.20000000000000001,
+        "y" : 0.095000000000000001
+      },
+      {
+        "x" : 0.30499999999999999,
+        "y" : 0.184
+      },
+      {
+        "x" : 0.40000000000000002,
+        "y" : 0.28999999999999998
+      },
+      {
+        "x" : 0.59999999999999998,
+        "y" : 0.55700000000000005
+      },
+      {
+        "x" : 0.80000000000000004,
+        "y" : 0.81299999999999994
+      },
+      {
+        "x" : 0.92000000000000004,
+        "y" : 0.92300000000000004
+      },
+      {
+        "x" : 1,
+        "y" : 0.97499999999999998
       }
     ],
-    "red": []
+    "red" : [
+
+    ]
   },
-  "grading": {
-    "balance": 0,
-    "highlights": {
-      "amount": 0.15,
-      "hue": 220,
-      "luminance": 0
+  "grading" : {
+    "balance" : 0,
+    "highlights" : {
+      "amount" : 0.14999999999999999,
+      "hue" : 220,
+      "luminance" : 0
     },
-    "midtones": {
-      "amount": 0.2,
-      "hue": 235,
-      "luminance": 0
+    "midtones" : {
+      "amount" : 0.20000000000000001,
+      "hue" : 235,
+      "luminance" : 0
     },
-    "shadows": {
-      "amount": 0.5,
-      "hue": 250,
-      "luminance": 0
+    "shadows" : {
+      "amount" : 0.5,
+      "hue" : 250,
+      "luminance" : 0
     }
   },
-  "id": "4C00C5E0-0000-4000-8000-000000000003",
-  "masks": [],
-  "mixer": {
-    "aqua": {
-      "hue": 0.3,
-      "luminance": -0.35,
-      "saturation": 0.2
+  "id" : "4C00C5E0-0000-4000-8000-000000000003",
+  "masks" : [
+
+  ],
+  "mixer" : {
+    "aqua" : {
+      "hue" : 0.29999999999999999,
+      "luminance" : -0.34999999999999998,
+      "saturation" : 0.20000000000000001
     },
-    "blue": {
-      "hue": 0,
-      "luminance": -0.45,
-      "saturation": 0.2
+    "blue" : {
+      "hue" : 0,
+      "luminance" : -0.45000000000000001,
+      "saturation" : 0.20000000000000001
     },
-    "green": {
-      "hue": 0.4,
-      "luminance": -0.3,
-      "saturation": -0.4
+    "green" : {
+      "hue" : 0.40000000000000002,
+      "luminance" : -0.29999999999999999,
+      "saturation" : -0.40000000000000002
     },
-    "magenta": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+    "magenta" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0
     },
-    "orange": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": -0.2
+    "orange" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : -0.20000000000000001
     },
-    "purple": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+    "purple" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0
     },
-    "red": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+    "red" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0
     },
-    "yellow": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": -0.3
+    "yellow" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : -0.29999999999999999
     }
   },
-  "name": "藍調",
-  "texture": {
-    "clarity": 0,
-    "dehaze": 0,
-    "grain": 0,
-    "vignette": 0.25
+  "name" : "藍調",
+  "schemaVersion" : 1,
+  "texture" : {
+    "clarity" : 0,
+    "dehaze" : 0,
+    "grain" : 0,
+    "vignette" : 0.25
   }
 }

@@ -24,9 +24,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.looks.ios
+        PRODUCT_NAME: Looks
         ENABLE_TESTABILITY: YES
         TARGETED_DEVICE_FAMILY: "1"
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: App/iOS/Info.plist
       properties:
@@ -59,7 +60,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.looks.ios.tests
         GENERATE_INFOPLIST_FILE: YES
         BUNDLE_LOADER: "$(TEST_HOST)"
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Looks-iOS.app/Looks-iOS"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Looks.app/Looks"
   Looks-iOSUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -80,6 +81,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.looks.macos
+        PRODUCT_NAME: Looks
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_APP_SANDBOX: NO
     info:
       path: App/macOS/Info.plist
@@ -106,7 +109,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.looks.macos.tests
         GENERATE_INFOPLIST_FILE: YES
         BUNDLE_LOADER: "$(TEST_HOST)"
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Looks-macOS.app/Contents/MacOS/Looks-macOS"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Looks.app/Contents/MacOS/Looks"
 schemes:
   Looks-iOS:
     build:

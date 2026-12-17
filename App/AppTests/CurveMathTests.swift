@@ -1,6 +1,6 @@
 import XCTest
 import LooksEngine
-@testable import Looks_macOS
+@testable import Looks
 
 final class CurveMathTests: XCTestCase {
     func testEndpointsMoveVerticallyButNotHorizontally() {

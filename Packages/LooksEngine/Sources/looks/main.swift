@@ -14,6 +14,9 @@ let usage = """
   looks hald-identity <輸出.png>
   looks hald-extract <色卡> <輸出.look>
   looks pair-fit <前圖> <後圖> <輸出.look>
+  looks fold-light <Look 資料夾> <照片資料夾> <輸出資料夾>   （光線參數換算成亮度曲線，量前後色差）
+  looks explore-looks <輸出資料夾>   （「用挑的找風格」八個方向與一組環形對照，存成 .look）
+  looks transfer-report <照片資料夾> [--looks 資料夾] [--csv 輸出.csv]   （每個 Look 套到整批的穩定度）
   looks render <照片> <.look> <輸出.heic>
   looks bench <照片> [--edge 1600] [--lut 33] [--frames 60] [--field 512] [--cache 1] [--draft 0]   （預覽路徑每幀耗時）
   looks render-ref <照片> <內建 Look 序號 0–5> <輸出.png>   （全尺寸參考輸出，供改動前後逐像素比對）
@@ -66,6 +69,15 @@ case "probe":
         guard r.count == 4 else { fail("座標必須是數字\n" + usage) }
         try Commands.probe(photo: url(a[0]), rect: r, output: url(a[5]))
     }
+case "fold-light":
+    run(3) { try FoldLight.run(looks: url($0[0]), photos: url($0[1]), output: url($0[2])) }
+case "explore-looks":
+    run(1) { try ExploreLooks.run(output: url($0[0])) }
+case "transfer-report":
+    var rest = args
+    let csv = takeOption("--csv", from: &rest).map(url)
+    guard rest.count == 2 else { fail("參數數量錯誤。\n" + usage) }
+    do { try TransferReport.run(input: url(rest[1]), looks: looksFolder, csv: csv) } catch { fail("錯誤：\(error)") }
 case "neutral-dark":
     run(1) { try Commands.neutralDark(input: url($0[0])) }
 case "similar":

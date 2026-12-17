@@ -1,6 +1,6 @@
 import XCTest
 import LooksEngine
-@testable import Looks_macOS
+@testable import Looks
 
 final class MaskGeometryTests: XCTestCase {
     private let size = CGSize(width: 800, height: 600)

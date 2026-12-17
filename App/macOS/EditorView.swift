@@ -34,7 +34,9 @@ struct EditorView: View {
             switch session.step {
             case .export: ExportOverview(session: session)
             default:
-                if session.showWall { ThumbnailWall(session: session) } else { SinglePhotoStage(session: session) }
+                if let x = session.explorer, session.step == .look {
+                    StyleExplorerView(session: session, model: x)
+                } else if session.showWall { ThumbnailWall(session: session) } else { SinglePhotoStage(session: session) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

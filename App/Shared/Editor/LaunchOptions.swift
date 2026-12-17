@@ -10,6 +10,8 @@ struct LaunchOptions {
     var wall = false
     var current: Int?
     var intensity: Double?
+    /// `-mode quick`：照「快速出圖」開；`-mode play`：照「慢慢調」開。
+    var mode: String?
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
         func value(_ flag: String) -> String? {
@@ -25,6 +27,7 @@ struct LaunchOptions {
         wall = value("-wall") == "1"
         current = value("-current").flatMap { Int($0) }
         intensity = value("-strength").flatMap { Double($0) }
+        mode = value("-mode")
     }
 
     var isActive: Bool { !open.isEmpty }

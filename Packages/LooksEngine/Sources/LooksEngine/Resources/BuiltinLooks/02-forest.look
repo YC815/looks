@@ -1,102 +1,131 @@
 {
-  "basic": {
-    "blacks": -0.15,
-    "contrast": 0.25,
-    "exposure": -0.1,
-    "highlights": -0.25,
-    "saturation": -0.1,
-    "shadows": 0.15,
-    "temperature": 0.2,
-    "tint": 0,
-    "vibrance": 0,
-    "whites": 0
+  "basic" : {
+    "blacks" : 0,
+    "contrast" : 0,
+    "exposure" : 0,
+    "highlights" : 0,
+    "saturation" : -0.10000000000000001,
+    "shadows" : 0,
+    "temperature" : 0.20000000000000001,
+    "tint" : 0,
+    "vibrance" : 0,
+    "whites" : 0
   },
-  "curves": {
-    "blue": [],
-    "green": [],
-    "luma": [
+  "curves" : {
+    "blue" : [
+
+    ],
+    "green" : [
+
+    ],
+    "luma" : [
       {
-        "x": 0.3,
-        "y": 0.25
+        "x" : 0,
+        "y" : 0
       },
       {
-        "x": 0.6,
-        "y": 0.54
+        "x" : 0.035000000000000003,
+        "y" : 0.001
       },
       {
-        "x": 0.85,
-        "y": 0.83
+        "x" : 0.089999999999999997,
+        "y" : 0.037999999999999999
+      },
+      {
+        "x" : 0.20000000000000001,
+        "y" : 0.123
+      },
+      {
+        "x" : 0.40000000000000002,
+        "y" : 0.317
+      },
+      {
+        "x" : 0.59999999999999998,
+        "y" : 0.53400000000000003
+      },
+      {
+        "x" : 0.80000000000000004,
+        "y" : 0.753
+      },
+      {
+        "x" : 1,
+        "y" : 0.93799999999999994
       }
     ],
-    "red": []
+    "red" : [
+
+    ]
   },
-  "grading": {
-    "balance": 0,
-    "highlights": {
-      "amount": 0.2,
-      "hue": 85,
-      "luminance": 0
+  "grading" : {
+    "balance" : 0,
+    "highlights" : {
+      "amount" : 0.20000000000000001,
+      "hue" : 85,
+      "luminance" : 0
     },
-    "midtones": {
-      "amount": 0.15,
-      "hue": 145.0,
-      "luminance": 0
+    "midtones" : {
+      "amount" : 0.14999999999999999,
+      "hue" : 145,
+      "luminance" : 0
     },
-    "shadows": {
-      "amount": 0.4,
-      "hue": 165.0,
-      "luminance": 0
+    "shadows" : {
+      "amount" : 0.40000000000000002,
+      "hue" : 165,
+      "luminance" : 0
     }
   },
-  "id": "4C00C5E0-0000-4000-8000-000000000002",
-  "masks": [],
-  "mixer": {
-    "aqua": {
-      "hue": 0,
-      "luminance": -0.3,
-      "saturation": 0
+  "id" : "4C00C5E0-0000-4000-8000-000000000002",
+  "masks" : [
+
+  ],
+  "mixer" : {
+    "aqua" : {
+      "hue" : 0,
+      "luminance" : -0.29999999999999999,
+      "saturation" : 0
     },
-    "blue": {
-      "hue": 0,
-      "luminance": -0.2,
-      "saturation": 0.1
+    "blue" : {
+      "hue" : 0,
+      "luminance" : -0.20000000000000001,
+      "saturation" : 0.10000000000000001
     },
-    "green": {
-      "hue": 0.1,
-      "luminance": -0.45,
-      "saturation": 0.15
+    "green" : {
+      "hue" : 0.10000000000000001,
+      "luminance" : -0.45000000000000001,
+      "saturation" : 0.14999999999999999
     },
-    "magenta": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+    "magenta" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0
     },
-    "orange": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": -0.15
+    "orange" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : -0.14999999999999999
     },
-    "purple": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+    "purple" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0
     },
-    "red": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+    "red" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0
     },
-    "yellow": {
-      "hue": 0.5,
-      "luminance": -0.25,
-      "saturation": -0.4
+    "yellow" : {
+      "hue" : 0.5,
+      "luminance" : -0.25,
+      "saturation" : -0.40000000000000002
     }
   },
-  "name": "林蔭",
-  "texture": {
-    "clarity": 0,
-    "dehaze": 0,
-    "grain": 0.15,
-    "vignette": 0.25
+  "name" : "林蔭",
+  "schemaVersion" : 1,
+  "texture" : {
+    "clarity" : 0,
+    "dehaze" : 0,
+    "grain" : 0.14999999999999999,
+    "vignette" : 0.25
   }
 }

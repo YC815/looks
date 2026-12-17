@@ -16,7 +16,8 @@ extension EditSession {
         if l.curves != Curves() { out.insert(.curves) }
         if l.mixer != ColorMixer() { out.insert(.mixer) }
         if l.grading != ColorGrading() { out.insert(.wheels) }
-        if !l.masks.isEmpty { out.insert(.masks) }
+        if !photoMasks.isEmpty { out.insert(.masks) }
+        if photoLightModified { out.insert(.basic) }
         if l.texture != Texture() { out.insert(.texture) }
         return out
     }
@@ -88,7 +89,9 @@ struct PanelTabs<T: Hashable>: View {
 /// 工具面板的滑桿：綁到目前編輯中的 Look，過中性點時震動，放開結束一個復原步驟。
 struct PanelSlider: View {
     let session: EditSession
-    let path: WritableKeyPath<Look, Double>
+    /// 綁 Look 的參數；或用 `photo` 綁這張照片的第一段（光線）。
+    var path: WritableKeyPath<Look, Double>?
+    var photo: WritableKeyPath<Correction, Double>?
     var scale: Double = 100
     var range: ClosedRange<Double> = -100...100
     var name: String
@@ -100,7 +103,8 @@ struct PanelSlider: View {
     @State private var editing = false
 
     var body: some View {
-        let binding = session.bindLook(path, scale: scale, key: "look.\(title ?? name)")
+        let binding = photo.map { session.bindPhoto($0, scale: scale, key: title ?? name) }
+            ?? session.bindLook(path!, scale: scale, key: "look.\(title ?? name)")
         LooksSlider(
             value: Binding(get: { binding.wrappedValue }, set: { new in
                 let old = binding.wrappedValue

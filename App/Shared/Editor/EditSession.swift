@@ -45,6 +45,10 @@ final class EditSession {
         set { scope = newValue ? .this : .all }
     }
     @ObservationIgnored private var reviewTask: Task<Void, Never>?
+    /// 「找風格」開著時的狀態；nil 是關著。
+    var explorer: StyleExplorerModel?
+    /// 「慢慢調」開啟：目前這張一分析好就打開「找風格」。
+    @ObservationIgnored var exploreWhenReady = false
     var showWall = false {
         didSet {
             guard showWall != oldValue else { return }
@@ -335,6 +339,7 @@ final class EditSession {
                 s.corrections[id, default: .neutral].exposure.isEnabled = on
                 s.corrections[id, default: .neutral].blackPoint.isEnabled = on
                 s.corrections[id, default: .neutral].whitePoint.isEnabled = on
+                s.corrections[id, default: .neutral].tone.isEnabled = on
             case .rescue: s.corrections[id, default: .neutral].foregroundRescue.isEnabled = on
             }
         }

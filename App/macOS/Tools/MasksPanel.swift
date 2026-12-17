@@ -23,7 +23,7 @@ struct MasksPanel: View {
         }
     }
 
-    private var index: Int? { session.activeLook.masks.firstIndex { $0.kind == session.maskKind } }
+    private var index: Int? { session.photoMasks.firstIndex { $0.kind == session.maskKind } }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -42,7 +42,7 @@ struct MasksPanel: View {
     }
 
     private func typeButton(_ kind: MaskKind) -> some View {
-        let has = session.activeLook.masks.contains { $0.kind == kind }
+        let has = session.photoMasks.contains { $0.kind == kind }
         // 還沒加的類型不畫成選中（否則看起來像已選、其實沒有遮罩也沒有滑桿）。
         let on = session.maskKind == kind && has
         return Button { select(kind) } label: {
@@ -72,8 +72,8 @@ struct MasksPanel: View {
 
     private func select(_ kind: MaskKind) {
         session.maskKind = kind
-        if !session.activeLook.masks.contains(where: { $0.kind == kind }) {
-            session.editLook("mask.add") { look in
+        if !session.photoMasks.contains(where: { $0.kind == kind }) {
+            session.editMasks("mask.add") { look in
                 var m = MaskAdjustment(kind: kind)
                 switch kind {
                 case .linear: m.angle = 90; m.feather = 0.5
@@ -88,7 +88,7 @@ struct MasksPanel: View {
     }
 
     private func remove(_ kind: MaskKind) {
-        session.editLook("mask.remove") { $0.masks.removeAll { $0.kind == kind } }
+        session.editMasks("mask.remove") { $0.masks.removeAll { $0.kind == kind } }
         session.endEditing()
     }
 
@@ -115,9 +115,9 @@ struct MasksPanel: View {
         let kind = session.maskKind
         return LooksSlider(
             value: Binding(
-                get: { (session.activeLook.masks.first(where: { $0.kind == kind })?[keyPath: field] ?? 0) * scale },
+                get: { (session.photoMasks.first(where: { $0.kind == kind })?[keyPath: field] ?? 0) * scale },
                 set: { v in
-                    session.editLook("mask.\(kind).\(name)") { look in
+                    session.editMasks("mask.\(kind).\(name)") { look in
                         guard let j = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
                         look.masks[j][keyPath: field] = v / scale
                     }
@@ -132,9 +132,9 @@ struct MasksPanel: View {
         let kind = session.maskKind
         return LooksSlider(
             value: Binding(
-                get: { (session.activeLook.masks.first { $0.kind == kind }?.radiusX ?? 0.35) * 100 },
+                get: { (session.photoMasks.first { $0.kind == kind }?.radiusX ?? 0.35) * 100 },
                 set: { v in
-                    session.editLook("mask.radial.size") { look in
+                    session.editMasks("mask.radial.size") { look in
                         guard let j = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
                         look.masks[j].radiusX = v / 100; look.masks[j].radiusY = v / 100
                     }

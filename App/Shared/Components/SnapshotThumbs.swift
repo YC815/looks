@@ -29,7 +29,10 @@ struct SnapshotThumbs: View {
                     .clipShape(RoundedRectangle(cornerRadius: radius))
             }
             if images.isEmpty {
+                // 原照片已不在（例如放在暫存資料夾被清掉）。
                 RoundedRectangle(cornerRadius: radius).fill(.quaternary).frame(height: height)
+                    .overlay(Image(systemName: "photo.badge.exclamationmark")
+                        .font(.system(size: min(28, height * 0.4))).foregroundStyle(.tertiary))
             }
         }
         .accessibilityHidden(true)

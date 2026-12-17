@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class FlowUITests: XCTestCase {
     var app: XCUIApplication!
-    private let photos = "/Users/yushunchen/.z/pr/color-coach/samples/photos"
+    private let photos = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("samples/photos").path
 
     override func setUp() {
         continueAfterFailure = false

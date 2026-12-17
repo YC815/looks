@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class FixRound2UITests: XCTestCase {
     var app: XCUIApplication!
-    private let photos = "/Users/yushunchen/.z/pr/color-coach/samples/photos"
+    private let photos = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("samples/photos").path
     private let shotDir = "/private/tmp/claude-501/s/050922075253/scratchpad/ios-fix2"
     private let batch = ["IMG_0221.HEIC", "IMG_0579.HEIC", "IMG_0594.HEIC", "IMG_0046.HEIC"]
 

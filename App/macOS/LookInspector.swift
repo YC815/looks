@@ -65,6 +65,7 @@ struct LookInspector: View {
                         .accessibilityLabel("已修改").accessibilityIdentifier("look.modified")
                 }
                 Spacer(minLength: 4)
+                exploreButton
                 if canSaveLook { saveButton }
                 if session.lookModified { moreMenu }
                 if compact {
@@ -84,6 +85,20 @@ struct LookInspector: View {
 
     /// 有東西可存：改過的 Look，或是從「無」自己調出來的。
     private var canSaveLook: Bool { session.lookModified || (session.activeSourceID == nil && !session.activeLook.isIdentity) }
+
+    /// 「找風格」：挑出來的，不用知道工具怎麼用。
+    private var exploreButton: some View {
+        Button { if session.explorer == nil { session.openExplorer() } else { session.explorer = nil } } label: {
+            Image(systemName: "square.grid.3x3.square").font(.system(size: 16))
+                .foregroundStyle(session.explorer == nil ? Tokens.Palette.textSecondary : Tokens.Palette.textPrimary)
+                .frame(width: 28, height: 28)
+        }
+        .buttonStyle(.plain)
+        .help("找風格（⌘F）")
+        .keyboardShortcut("f", modifiers: .command)
+        .accessibilityLabel("找風格").accessibilityIdentifier("look.explore")
+        .accessibilityAddTraits(session.explorer == nil ? [] : .isSelected)
+    }
 
     private var saveButton: some View {
         Button { model.sheet = .saveLook } label: {

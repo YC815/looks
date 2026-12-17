@@ -60,4 +60,4 @@ swift run --package-path Packages/LooksEngine looks contact-sheet samples/photos
 
 ## 專案筆記
 
-`~/Documents/yushuns-notes/專案/Color Coach 調色 App.md`。做完一段工作，在「進度紀錄」末尾補一行 `- YYYY-MM-DD：做了什麼`。
+`~/Documents/yushuns-notes/專案/Looks 調色 App.md`。做完一段工作，在「進度紀錄」末尾補一行 `- YYYY-MM-DD：做了什麼`。

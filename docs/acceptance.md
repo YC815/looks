@@ -28,6 +28,10 @@ swift run --package-path Packages/LooksEngine looks analyze samples/photos out/a
 | A9 | 輸出為 HEIC、Display P3、8-bit，EXIF 時間地點保留，方向正確 | 讀回檔案屬性的測試 |
 | A10 | 六個內建 Look 的黃金圖比對通過 | 黃金圖測試 |
 | A11 | 4800 萬像素照片可完成渲染與存檔 | 測試（合成大圖） |
+| A12 | 查色表尾端：曝光 +1、壓黑時亮部與暗部保有層次，軟肩膀不改色相，中性參數不觸發 | `TailsTests`（設 `LOOKS_NO_ROLLOFF=1` 時會失敗） |
+| A13 | Look 不含光線：舊檔的光線參數換算成亮度曲線，灰階 L 差 < 0.01；顏色參數保留 | `lookFileFoldsLightIntoCurve`、`LookFileCompatTests` |
+| A14 | 找風格：中性向量不改 Look；八個方向彼此夠遠；只動第二段 | `StyleExplorerTests` |
+| A15 | 整批套用穩定：20 張樣本套每個內建 Look 與找風格的方向，「比原圖更糟」（過曝 +2% 或死黑 +4%）的張數 | `looks transfer-report`；目前只有墨影 5 張、找風格黑白 1 張，都是高對比黑白的暗照片 |
 
 ## B. 自動校正與批次分析
 
@@ -69,6 +73,9 @@ swift run --package-path Packages/LooksEngine looks analyze samples/photos out/a
 | D11 | 直式與橫式照片都不被面板擋住 | 截圖 |
 | D12 | Mac 縮圖牆整批同步變化 | 介面測試＋截圖 |
 | D13 | Mac 拖資料夾進視窗可開啟、存到 `Looks` 子資料夾 | 介面測試 |
+| D14 | 光線與遮罩只改這張：整批範圍下拉陰影、加遮罩，別張不變，換 Look 後仍在 | `testLightAndMasksBelongToThePhoto` |
+| D15 | 找風格：挑方向 → 環形對照兩次 → 換軸 → 套用，Look 顯示已修改、可存成 Look | `StyleExplorerFlowTests`；Mac 實機以無障礙樹操作走過一次（2026-12-14） |
+| D16 | 快速出圖：選照片直接到存檔頁，套上次匯出的 Look；慢慢調：開啟後直接進找風格 | `testQuickStartRemembersLastExportLook`；Mac 實機以 `-open <資料夾> -mode quick`（20 張直接到存檔頁）與 `-mode play`（找風格自動打開）走過（2026-12-14）。首頁按鈕經系統開檔面板那段沒自動化 |
 
 ## E. 效能
 

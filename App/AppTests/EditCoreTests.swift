@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import ImageIO
 import CoreImage
 import LooksEngine
-@testable import Looks_macOS
+@testable import Looks
 
 @MainActor
 final class EditCoreTests: XCTestCase {
@@ -17,6 +17,13 @@ final class EditCoreTests: XCTestCase {
         let lib = LookLibrary(directory: tempDir())
         let urls = (0..<n).map { URL(fileURLWithPath: "/tmp/p\($0).jpg") }
         return EditSession(urls: urls, library: lib)
+    }
+
+    /// 回歸：單張的存檔頁用縮圖格（固定 4:3 裁切、小縮圖放大），照片被裁又糊。單張要顯示整張預覽。
+    func testExportOverviewShowsWholePhotoForSinglePhoto() {
+        XCTAssertEqual(ExportLayout(photoCount: 1), .single)
+        XCTAssertEqual(ExportLayout(photoCount: 3), .grid(tile: 300))
+        XCTAssertEqual(ExportLayout(photoCount: 12), .grid(tile: 160))
     }
 
     func testUndoRedoCoalescesDrag() {
@@ -256,7 +263,7 @@ final class EditCoreTests: XCTestCase {
     func testOverridesRoundTripAndOldSnapshotsDecode() throws {
         let s = session()
         s.scope = .this
-        s.editLook("a") { $0.basic.exposure = 0.3 }
+        s.editLook("a") { $0.basic.vibrance = 0.3 }
         let data = try JSONEncoder().encode(s.state)
         let back = try JSONDecoder().decode(EditState.self, from: data)
         XCTAssertEqual(back, s.state)
@@ -521,18 +528,57 @@ final class EditCoreTests: XCTestCase {
         XCTAssertTrue(s.history.canUndo)
     }
 
+    /// 光線與遮罩改的是這張照片（第一段），不管「全部｜這張」選哪個；換 Look 也不會被帶走。
+    func testLightAndMasksBelongToThePhoto() {
+        let s = session()
+        let a = s.photos[0].id, b = s.photos[1].id
+        s.currentID = a
+        s.scope = .all
+        s.bindPhoto(\.tone.value.shadows, scale: 100, key: "陰影").wrappedValue = 40
+        s.editMasks("mask.add") { $0.masks.append(MaskAdjustment(kind: .radial)) }
+        XCTAssertEqual(s.correction(a).tone.value.shadows, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(s.correction(b).tone.value.shadows, 0)
+        XCTAssertEqual(s.correction(a).masks.count, 1)
+        XCTAssertTrue(s.correction(b).masks.isEmpty)
+        XCTAssertTrue(s.state.look.masks.isEmpty && !s.state.look.hasLight)
+        s.applyLook(s.library.builtins[1])
+        XCTAssertEqual(s.correction(a).tone.value.shadows, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(s.correction(a).masks.count, 1)
+    }
+
+    /// 舊存檔：整批 Look 的光線換算成曲線、遮罩搬到每張；單張例外的光線搬到那一張。
+    func testOldSessionMovesLightOutOfTheLook() throws {
+        let a = UUID(), b = UUID()
+        var state = EditState()
+        state.corrections = [a: .neutral, b: .neutral]
+        state.look.basic.shadows = 0.4
+        state.look.basic.vibrance = 0.2
+        state.look.masks = [MaskAdjustment(kind: .radial)]
+        var o = LookOverride()
+        o.numbers = ["basic.exposure": 0.25, "basic.vibrance": 0.5]
+        state.overrides[b] = o
+        let back = try JSONDecoder().decode(EditState.self, from: JSONEncoder().encode(state))
+        XCTAssertFalse(back.look.hasLight)
+        XCTAssertFalse(back.look.curves.luma.isEmpty)
+        XCTAssertEqual(back.look.basic.vibrance, 0.2)
+        XCTAssertTrue(back.look.masks.isEmpty)
+        XCTAssertEqual(back.corrections[a]?.masks.count, 1)
+        XCTAssertEqual(back.corrections[b]?.exposure.value ?? 0, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(back.overrides[b]?.numbers, ["basic.vibrance": 0.5])
+    }
+
     func testLookLibraryRoundTrip() throws {
         let dir = tempDir()
         let lib = LookLibrary(directory: dir)
         XCTAssertEqual(lib.builtins.count, 6)
         var look = Look(name: "我的")
-        look.basic.exposure = 0.3
+        look.basic.vibrance = 0.3
         try lib.save(look)
         try lib.rename(look.id, to: "改名")
         let dup = try lib.duplicate(look.id)
         let reloaded = LookLibrary(directory: dir)
         XCTAssertEqual(Set(reloaded.custom.map(\.name)), ["改名", "改名 副本"])
-        XCTAssertEqual(reloaded.item(look.id)?.look.basic.exposure ?? 0, 0.3, accuracy: 1e-9)
+        XCTAssertEqual(reloaded.item(look.id)?.look.basic.vibrance ?? 0, 0.3, accuracy: 1e-9)
         try reloaded.delete(dup.id)
         XCTAssertEqual(LookLibrary(directory: dir).custom.count, 1)
         XCTAssertThrowsError(try reloaded.delete(BuiltinLooks.all[0].id))
@@ -700,7 +746,7 @@ final class EditCoreTests: XCTestCase {
 
     /// 每個工具參數都有一行說明，而且夠短（一行放得下）。
     func testEveryParameterHasShortHelp() {
-        let names = ["曝光", "對比", "亮部", "陰影", "白點", "黑點", "色溫", "色調", "鮮豔度", "飽和度",
+        let names = ["曝光", "對比", "亮部", "陰影", "白色", "黑色", "色溫", "色調", "鮮豔度", "飽和度",
                      "顆粒", "暗角", "清晰度", "去霧", "角度", "羽化", "大小", "平衡"]
         for n in names { XCTAssertNotNil(HelpText.param[n], n) }
         let all = Array(HelpText.param.values) + Array(HelpText.mixer.values) + Array(HelpText.knob.values)
@@ -708,5 +754,49 @@ final class EditCoreTests: XCTestCase {
             + [HelpText.wheel, HelpText.wheelLuminance, HelpText.curves]
         for t in all { XCTAssertLessThanOrEqual(t.count, 20, t) }
         XCTAssertEqual(HelpText.mask.count, 5)
+    }
+}
+
+/// 找風格：挑方向、環形對照收斂、上一步、套用只動 Look。
+@MainActor
+final class StyleExplorerFlowTests: XCTestCase {
+    func testPickRefineBackAndCommit() throws {
+        let image = CIImage(color: CIColor(red: 0.5, green: 0.4, blue: 0.3)).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 64))
+        let base = Look.neutral
+        let m = StyleExplorerModel(photoID: UUID(), base: base, input: image, masks: .none,
+                                   params: RenderParams(correction: .neutral, look: base))
+        XCTAssertEqual(m.stage, .directions)
+        XCTAssertEqual(m.cells.count, 9)
+        XCTAssertEqual(m.cells[4].vector, .zero)
+        let film = try XCTUnwrap(m.cells.first { $0.name == "暖調底片" })
+        m.pick(film)
+        XCTAssertEqual(m.stage, .ring)
+        XCTAssertEqual(m.vector, film.vector)
+        XCTAssertEqual(m.directionName, "暖調底片")
+        XCTAssertTrue(m.touchedTools.contains("色溫"))
+        let before = m.scale
+        m.pick(m.cells[5])   // 右邊：橫軸往正
+        XCTAssertGreaterThan(m.vector.warmth, film.vector.warmth)
+        XCTAssertLessThan(m.scale, before)
+        XCTAssertEqual(m.cells[4].vector, m.vector)
+        m.back()
+        XCTAssertEqual(m.vector, film.vector)
+        m.back()
+        XCTAssertEqual(m.stage, .directions)
+        XCTAssertFalse(m.canGoBack)
+    }
+
+    func testQuickStartRemembersLastExportLook() {
+        let d = UserDefaults(suiteName: "quick-\(UUID())")!
+        var look = Look(name: "我的")
+        look.basic.vibrance = 0.4
+        let id = UUID()
+        QuickStart.remember(look: look, sourceID: id, defaults: d)
+        let lib = LookLibrary(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let (back, source) = QuickStart.last(library: lib, defaults: d)
+        XCTAssertEqual(back.basic.vibrance, 0.4)
+        XCTAssertEqual(source, id)
+        let fresh = QuickStart.last(library: lib, defaults: UserDefaults(suiteName: "quick-\(UUID())")!)
+        XCTAssertEqual(fresh.1, lib.builtins.first?.id)
     }
 }

@@ -45,7 +45,13 @@ final class AppModel {
         unfinished = store.readAll()
         if let cg = ThumbnailCodec.read(Self.sampleURL) { sample = SampleImage(image: CIImage(cgImage: cg)) }
         library.refreshThumbnails(sample: sample)
-        if launch.isActive { open(urls: launch.open, applying: launch, confirmed: true) }
+        if launch.isActive {
+            switch launch.mode {
+            case "quick": quickOpen(urls: launch.open)
+            case "play": playOpen(urls: launch.open)
+            default: open(urls: launch.open, applying: launch, confirmed: true)
+            }
+        }
     }
 
     static var sampleURL: URL {
@@ -95,6 +101,24 @@ final class AppModel {
         if !PerfDriver.requested.isEmpty { PerfDriver.start(s, scenarios: PerfDriver.requested) }
     }
 
+    /// 「快速出圖」：每張自動校正，套上次匯出用的 Look（沒有就用第一個內建），直接到匯出總覽。
+    func quickOpen(urls: [URL]) {
+        open(urls: urls)
+        guard let s = session else { return }
+        let (look, source) = QuickStart.last(library: library)
+        s.replaceState { $0.look = look; $0.lookSourceID = source }
+        s.step = .export
+    }
+
+    /// 「慢慢調」：開啟後進 Look 步驟，目前這張分析好就打開「找風格」。
+    func playOpen(urls: [URL]) {
+        open(urls: urls)
+        guard let s = session else { return }
+        s.step = .look
+        s.exploreWhenReady = true
+        if s.current?.status == .ready { s.exploreWhenReady = false; s.openExplorer() }
+    }
+
     func confirmPendingOpen() {
         guard let p = pendingOpen else { return }
         pendingOpen = nil
@@ -138,9 +162,11 @@ final class AppModel {
     }
 
     /// 目前這個工作階段存完了：從「未完成」拿掉，之後沒再改就不會寫回去。
+    /// 也記下這次用的 Look，「快速出圖」下次直接用它。
     func finishedExport() {
         guard let s = session else { return }
         s.exported = true
+        QuickStart.remember(look: s.state.look, sourceID: s.state.lookSourceID)
         s.saveTask?.cancel()
         store.clear(s.id)
         unfinished = store.readAll().filter { $0.id != s.id }

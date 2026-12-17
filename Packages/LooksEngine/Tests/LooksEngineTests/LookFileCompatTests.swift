@@ -8,10 +8,10 @@ struct LookFileCompatTests {
 
     @Test func oldFileWithoutSchemaVersionAndMissingFieldsDecodesWithNeutralDefaults() throws {
         let look = try decode("""
-        {"id":"4C00C5E0-0000-4000-8000-000000000001","name":"舊檔","basic":{"contrast":0.25}}
+        {"id":"4C00C5E0-0000-4000-8000-000000000001","name":"舊檔","basic":{"vibrance":0.25}}
         """)
         #expect(look.name == "舊檔")
-        #expect(look.basic.contrast == 0.25)
+        #expect(look.basic.vibrance == 0.25)
         #expect(look.basic.exposure == 0, "同一層缺的欄位為中性")
         #expect(look.curves == Curves())
         #expect(look.mixer == ColorMixer())

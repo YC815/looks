@@ -129,6 +129,12 @@ struct CorrectionScreen: View {
                         range: -20...100, label: .name("白點"), title: "白點", suggested: auto.whitePoint.value * 500,
                         format: { String(format: "%+d", Int($0.rounded())) },
                         onEditingChanged: session.editingChanged)
+            LooksSlider(value: session.bindCorrection(\.tone.value.highlights, scale: 100, id: id, key: "highlights"),
+                        label: .name("亮部"), title: "亮部", suggested: auto.tone.value.highlights * 100,
+                        onEditingChanged: session.editingChanged)
+            LooksSlider(value: session.bindCorrection(\.tone.value.shadows, scale: 100, id: id, key: "shadows"),
+                        label: .name("陰影"), title: "陰影", suggested: auto.tone.value.shadows * 100,
+                        onEditingChanged: session.editingChanged)
         case .rescue:
             LooksSlider(value: session.bindCorrection(\.foregroundRescue.value, scale: 100, id: id, key: "rescue"),
                         range: 0...100, label: .name("強度"), title: "救前景強度", suggested: auto.foregroundRescue.value * 100,

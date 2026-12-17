@@ -118,6 +118,12 @@ struct CorrectionInspector: View {
             LooksSlider(value: session.bindCorrection(\.whitePoint.value, scale: 500, id: id, key: "white"),
                         range: -20...100, label: .name("白點"), title: "白點", suggested: auto.whitePoint.value * 500,
                         help: HelpText.correction["白點"], onEditingChanged: session.editingChanged)
+            LooksSlider(value: session.bindCorrection(\.tone.value.highlights, scale: 100, id: id, key: "highlights"),
+                        label: .name("亮部"), title: "亮部", suggested: auto.tone.value.highlights * 100,
+                        help: HelpText.param["亮部"], onEditingChanged: session.editingChanged)
+            LooksSlider(value: session.bindCorrection(\.tone.value.shadows, scale: 100, id: id, key: "shadows"),
+                        label: .name("陰影"), title: "陰影", suggested: auto.tone.value.shadows * 100,
+                        help: HelpText.param["陰影"], onEditingChanged: session.editingChanged)
         case .rescue:
             LooksSlider(value: session.bindCorrection(\.foregroundRescue.value, scale: 100, id: id, key: "rescue"),
                         range: 0...100, label: .name("強度"), title: "救前景強度", suggested: auto.foregroundRescue.value * 100,

@@ -6,11 +6,15 @@ struct LookScreen: View {
     let session: EditSession
 
     var body: some View {
-        VStack(spacing: 6) {
-            if session.isBatch && session.showWall { PhoneWall(session: session) } else { PhotoStage(session: session) }
-            LookControls(session: session)
+        if let x = session.explorer {
+            StyleExplorerView(session: session, model: x)
+        } else {
+            VStack(spacing: 6) {
+                if session.isBatch && session.showWall { PhoneWall(session: session) } else { PhotoStage(session: session) }
+                LookControls(session: session)
+            }
+            .padding(.bottom, 2)
         }
-        .padding(.bottom, 2)
     }
 }
 
@@ -78,11 +82,27 @@ struct LookControls: View {
                 .accessibilityIdentifier("look.current")
                 groupRow
                 Spacer(minLength: 0)
+                exploreButton
                 SaveLookButton(session: session)
             }
         } else {
-            LookStrip(session: session, onPick: {})
+            HStack(spacing: 6) {
+                exploreButton
+                LookStrip(session: session, onPick: {})
+            }
         }
+    }
+
+    /// 「找風格」：用挑的，不用懂工具。
+    private var exploreButton: some View {
+        Button { session.openExplorer(); Haptics.snap() } label: {
+            Image(systemName: "square.grid.3x3.square").font(.system(size: 20))
+                .foregroundStyle(Tokens.Palette.textPrimary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("找風格").accessibilityIdentifier("look.explore")
     }
 
     private var lookName: String { session.library.item(session.activeSourceID)?.name ?? "無" }

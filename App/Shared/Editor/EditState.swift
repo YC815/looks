@@ -44,6 +44,38 @@ struct EditState: Codable, Equatable {
         lookSourceID = try c.decodeIfPresent(UUID.self, forKey: .lookSourceID)
         application = try c.decodeIfPresent(LookApplication.self, forKey: .application) ?? LookApplication()
         groups = try c.decodeIfPresent([PhotoGroup].self, forKey: .groups) ?? []
+        migrateLightOutOfLooks()
+    }
+
+    /// 舊版把光線（曝光、對比、亮部、陰影、白、黑）與遮罩存在 Look 裡。現在它們屬於每張照片的第一段：
+    /// 整批 Look 的光線換算成亮度曲線（外觀不變），遮罩搬到每張；單張例外裡的光線與遮罩搬到那一張。
+    mutating func migrateLightOutOfLooks() {
+        let batchMasks = look.masks
+        look = look.foldingLight()
+        look.masks = []
+        if !batchMasks.isEmpty {
+            for id in corrections.keys { corrections[id]?.masks += batchMasks }
+        }
+        let light: [(String, WritableKeyPath<Correction, Double>)] = [
+            ("basic.exposure", \.exposure.value), ("basic.contrast", \.tone.value.contrast),
+            ("basic.highlights", \.tone.value.highlights), ("basic.shadows", \.tone.value.shadows),
+            ("basic.whites", \.tone.value.whites), ("basic.blacks", \.tone.value.blacks),
+        ]
+        for (id, old) in overrides {
+            var o = old
+            var c = corrections[id] ?? .neutral
+            for (name, kp) in light {
+                guard let v = o.numbers.removeValue(forKey: name) else { continue }
+                c[keyPath: kp] += v
+            }
+            if let masks = o.masks { c.masks = masks; o.masks = nil }
+            if var whole = o.whole {
+                if !whole.masks.isEmpty { c.masks = whole.masks; whole.masks = [] }
+                o.whole = whole.foldingLight()
+            }
+            if c != (corrections[id] ?? .neutral) { corrections[id] = c }
+            overrides[id] = o.isEmpty ? nil : o
+        }
     }
 }
 
@@ -114,7 +146,7 @@ extension Correction {
         var out: [CorrectionItem] = []
         let wb = whiteBalance.value
         if wb.temperature != 0 || wb.tint != 0 { out.append(.whiteBalance) }
-        if exposure.value != 0 || blackPoint.value != 0 || whitePoint.value != 0 { out.append(.exposure) }
+        if exposure.value != 0 || blackPoint.value != 0 || whitePoint.value != 0 || !tone.value.isNeutral { out.append(.exposure) }
         if foregroundRescue.value > 0 { out.append(.rescue) }
         return out
     }

@@ -1,98 +1,127 @@
 {
-  "basic": {
-    "blacks": -0.05,
-    "contrast": 0.1,
-    "exposure": 0.1,
-    "highlights": -0.2,
-    "saturation": 0.05,
-    "shadows": 0.25,
-    "temperature": 0,
-    "tint": 0,
-    "vibrance": 0.4,
-    "whites": 0.1
+  "basic" : {
+    "blacks" : 0,
+    "contrast" : 0,
+    "exposure" : 0,
+    "highlights" : 0,
+    "saturation" : 0.050000000000000003,
+    "shadows" : 0,
+    "temperature" : 0,
+    "tint" : 0,
+    "vibrance" : 0.40000000000000002,
+    "whites" : 0
   },
-  "curves": {
-    "blue": [],
-    "green": [],
-    "luma": [
+  "curves" : {
+    "blue" : [
+
+    ],
+    "green" : [
+
+    ],
+    "luma" : [
       {
-        "x": 0.25,
-        "y": 0.21
+        "x" : 0,
+        "y" : 0
       },
       {
-        "x": 0.75,
-        "y": 0.79
+        "x" : 0.02,
+        "y" : 0.01
+      },
+      {
+        "x" : 0.20000000000000001,
+        "y" : 0.16300000000000001
+      },
+      {
+        "x" : 0.40000000000000002,
+        "y" : 0.38900000000000001
+      },
+      {
+        "x" : 0.59999999999999998,
+        "y" : 0.64300000000000002
+      },
+      {
+        "x" : 0.80000000000000004,
+        "y" : 0.84799999999999998
+      },
+      {
+        "x" : 1,
+        "y" : 0.996
       }
     ],
-    "red": []
+    "red" : [
+
+    ]
   },
-  "grading": {
-    "balance": 0,
-    "highlights": {
-      "amount": 0,
-      "hue": 0,
-      "luminance": 0
+  "grading" : {
+    "balance" : 0,
+    "highlights" : {
+      "amount" : 0,
+      "hue" : 0,
+      "luminance" : 0
     },
-    "midtones": {
-      "amount": 0,
-      "hue": 0,
-      "luminance": 0
+    "midtones" : {
+      "amount" : 0,
+      "hue" : 0,
+      "luminance" : 0
     },
-    "shadows": {
-      "amount": 0,
-      "hue": 0,
-      "luminance": 0
+    "shadows" : {
+      "amount" : 0,
+      "hue" : 0,
+      "luminance" : 0
     }
   },
-  "id": "4C00C5E0-0000-4000-8000-000000000001",
-  "masks": [],
-  "mixer": {
-    "aqua": {
-      "hue": 0,
-      "luminance": -0.1,
-      "saturation": 0.15
+  "id" : "4C00C5E0-0000-4000-8000-000000000001",
+  "masks" : [
+
+  ],
+  "mixer" : {
+    "aqua" : {
+      "hue" : 0,
+      "luminance" : -0.10000000000000001,
+      "saturation" : 0.14999999999999999
     },
-    "blue": {
-      "hue": 0,
-      "luminance": -0.2,
-      "saturation": 0.25
+    "blue" : {
+      "hue" : 0,
+      "luminance" : -0.20000000000000001,
+      "saturation" : 0.25
     },
-    "green": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0.1
+    "green" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0.10000000000000001
     },
-    "magenta": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+    "magenta" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0
     },
-    "orange": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+    "orange" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0
     },
-    "purple": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+    "purple" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0
     },
-    "red": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+    "red" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0
     },
-    "yellow": {
-      "hue": 0,
-      "luminance": 0,
-      "saturation": 0
+    "yellow" : {
+      "hue" : 0,
+      "luminance" : 0,
+      "saturation" : 0
     }
   },
-  "name": "清透",
-  "texture": {
-    "clarity": 0.3,
-    "dehaze": 0.12,
-    "grain": 0,
-    "vignette": 0
+  "name" : "清透",
+  "schemaVersion" : 1,
+  "texture" : {
+    "clarity" : 0.29999999999999999,
+    "dehaze" : 0.12,
+    "grain" : 0,
+    "vignette" : 0
   }
 }

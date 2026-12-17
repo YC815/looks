@@ -23,7 +23,7 @@ struct MasksTool: View {
         }
     }
 
-    private var index: Int? { session.activeLook.masks.firstIndex { $0.kind == session.maskKind } }
+    private var index: Int? { session.photoMasks.firstIndex { $0.kind == session.maskKind } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,7 +43,7 @@ struct MasksTool: View {
 
     private func typeButton(_ kind: MaskKind) -> some View {
         let on = session.maskKind == kind
-        let has = session.activeLook.masks.contains { $0.kind == kind }
+        let has = session.photoMasks.contains { $0.kind == kind }
         return Button { select(kind) } label: {
             VStack(spacing: 3) {
                 Image(systemName: Self.symbols[kind] ?? "circle").font(.system(size: 18))
@@ -77,8 +77,8 @@ struct MasksTool: View {
     private func select(_ kind: MaskKind, pulse: Bool = true) {
         session.maskKind = kind
         Haptics.snap()
-        if !session.activeLook.masks.contains(where: { $0.kind == kind }) {
-            session.editLook("mask.add") { look in
+        if !session.photoMasks.contains(where: { $0.kind == kind }) {
+            session.editMasks("mask.add") { look in
                 var m = MaskAdjustment(kind: kind)
                 switch kind {
                 case .linear: m.angle = 90; m.feather = 0.5
@@ -93,13 +93,13 @@ struct MasksTool: View {
     }
 
     private func remove(_ kind: MaskKind) {
-        session.editLook("mask.remove") { $0.masks.removeAll { $0.kind == kind } }
+        session.editMasks("mask.remove") { $0.masks.removeAll { $0.kind == kind } }
         session.endEditing()
     }
 
     @ViewBuilder private func sliders(_ i: Int) -> some View {
         let kind = session.maskKind
-        let m = session.activeLook.masks[i]
+        let m = session.photoMasks[i]
         var ps: [Param] = [
             param(m, \.exposure, scale: 100, range: -200...200, "曝光", "plusminus", format: { String(format: "%+.2f", $0 / 100) }),
             param(m, \.contrast, scale: 100, range: -100...100, "對比", "circle.lefthalf.filled"),
@@ -122,9 +122,9 @@ struct MasksTool: View {
         return Param(id: name, icon: icon, name: name, modified: abs(m[keyPath: field] - neutral) > 1e-9) {
             AnyView(LooksSlider(
                 value: Binding(
-                    get: { (session.activeLook.masks.first(where: { $0.kind == kind })?[keyPath: field] ?? 0) * scale },
+                    get: { (session.photoMasks.first(where: { $0.kind == kind })?[keyPath: field] ?? 0) * scale },
                     set: { v in
-                        session.editLook("mask.\(kind).\(name)") { look in
+                        session.editMasks("mask.\(kind).\(name)") { look in
                             guard let j = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
                             look.masks[j][keyPath: field] = v / scale
                         }
@@ -141,9 +141,9 @@ struct MasksTool: View {
         return Param(id: "大小", icon: "circle.dashed.inset.filled", name: "大小", modified: abs(m.radiusX - 0.35) > 1e-9) {
             AnyView(LooksSlider(
                 value: Binding(
-                    get: { (session.activeLook.masks.first { $0.kind == kind }?.radiusX ?? 0.35) * 100 },
+                    get: { (session.photoMasks.first { $0.kind == kind }?.radiusX ?? 0.35) * 100 },
                     set: { v in
-                        session.editLook("mask.radial.size") { look in
+                        session.editMasks("mask.radial.size") { look in
                             guard let j = look.masks.firstIndex(where: { $0.kind == kind }) else { return }
                             look.masks[j].radiusX = v / 100; look.masks[j].radiusY = v / 100
                         }

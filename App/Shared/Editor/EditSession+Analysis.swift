@@ -48,6 +48,10 @@ extension EditSession {
             touch(affecting: id)
         }
         if currentID == nil { currentID = id }
+        if exploreWhenReady, id == currentID, step == .look {
+            exploreWhenReady = false
+            openExplorer()
+        }
     }
 
     /// 全部照片分析完之後：分組、各組強度、代表照、共同目標範圍。

@@ -55,6 +55,9 @@ public struct PhotoAnalyzer: Sendable {
         if rescued { remap.white = 0 }
         correction.blackPoint.value = remap.black
         correction.whitePoint.value = remap.white
+        if !rescued && !backlight.silhouette && night < tuning.nightScoreThreshold {
+            correction.tone.value = tone(balanced, ev: ev, remap: remap)
+        }
 
         if night >= tuning.nightScoreThreshold { flags.insert(.night) }
         addAssessmentFlags(&flags, thumb, stats, correction: correction, metadata: metadata)
@@ -164,6 +167,26 @@ public struct PhotoAnalyzer: Sendable {
         let target = min(p1 + tuning.blackWhiteMaxMove * (1 - p1), p1 * tuning.maxWhiteGain, 1)
         let whiteLevel = black + (p1 - black) / max(target, 1e-3)
         return (black, max(0, 1 - whiteLevel) * (1 - night))
+    }
+
+    // MARK: 光線
+
+    /// 校正後的亮度範圍超出時，給亮部、陰影一個起始值；範圍內不動。
+    func tone(_ y: [Float], ev: Double, remap: (black: Double, white: Double)) -> ToneAdjust {
+        let gain = Float(pow(2, ev)), black = Float(remap.black)
+        let span = Float(max(1 - remap.white - remap.black, 0.05))
+        let L = y.map { cbrtf(max(0, ($0 * gain - black) / span)) }
+        let low = percentile(L, 0.02), high = percentile(L, 0.98)
+        var out = ToneAdjust()
+        if low < tuning.toneShadowFloor {
+            out.shadows = min((tuning.toneShadowFloor - low) / tuning.toneShadowFloor, 1) * tuning.toneShadowMax
+        }
+        if high > tuning.toneHighlightCeiling {
+            out.highlights = -min((high - tuning.toneHighlightCeiling) / 0.03, 1) * tuning.toneHighlightMax
+        }
+        out.shadows = (out.shadows * 100).rounded() / 100
+        out.highlights = (out.highlights * 100).rounded() / 100
+        return out
     }
 
     // MARK: 標記

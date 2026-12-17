@@ -54,7 +54,7 @@ extension MaskAdjustment {
     var isNeutral: Bool { exposure == 0 && contrast == 0 && saturation == 0 && temperature == 0 }
 }
 
-/// 階段順序固定；相鄰的逐像素階段合併成一張查色表，空間性階段各自獨立。
+/// 階段順序固定（第一段：白平衡 → 曝光 → 黑白點 → 救前景 → 亮部陰影 → 對比 → 白黑 → 遮罩；第二段：Look）；相鄰的逐像素階段合併成一張查色表，空間性階段各自獨立。
 /// 每個運算帶一個 `key`（參數的文字簽章），快取用它辨認「同一組參數」。
 struct RenderPlan {
     struct Op {
@@ -154,6 +154,17 @@ struct RenderPlan {
         if c.foregroundRescue.isEnabled && c.foregroundRescue.value > 0 {
             steps.append(.rescue(amount: min(c.foregroundRescue.value, 1)))
         }
+        if c.tone.isEnabled {
+            let t = c.tone.value
+            if t.highlights != 0 || t.shadows != 0 {
+                steps.append(.shadowsHighlights(highlights: t.highlights, shadows: t.shadows))
+            }
+            addLab(PixelOps.contrastLab(t.contrast), "ccon\(t.contrast)", when: t.contrast != 0)
+            addLab(PixelOps.whitesLab(t.whites), "cwhi\(t.whites)", when: t.whites != 0)
+            addLab(PixelOps.blacksLab(t.blacks), "cbla\(t.blacks)", when: t.blacks != 0)
+        }
+        let masks = c.masks.filter { !$0.isNeutral }
+        if !masks.isEmpty { steps.append(.masks(masks)) }
     }
 
     private mutating func addLook(_ source: Look, strength: Double) {

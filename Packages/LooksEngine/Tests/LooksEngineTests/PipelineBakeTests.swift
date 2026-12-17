@@ -35,12 +35,14 @@ private func sampleLUT(_ lut: CubeLUT, _ linear: PipelineColor.RGB) -> PipelineC
     #expect(lut.size == 33 && lut.data.count == 33 * 33 * 33 * 3)
     let plan = RenderPlan(correction: correction, look: look, application: application, delta: nil)
     let direct = PixelOps.compose(plan.allPixelOps)
+    // 烘焙時兩端改成柔和收尾（`Tails`），逐段計算也要套同一個收尾才可比。
+    let tails = ColorCubeBaker.Tails(direct, size: 33)
     var g = SeededGenerator(state: 5)
     var errors: [Float] = []
     for _ in 0..<3000 {
         let c = PipelineColor.decode(PipelineColor.RGB(.random(in: 0...1, using: &g), .random(in: 0...1, using: &g),
                                                        .random(in: 0...1, using: &g)))
-        let expected = PipelineColor.decode(PipelineColor.encode(direct(c)).clamped01())
+        let expected = PipelineColor.decode(PipelineColor.encode(tails(direct(c))).clamped01())
         errors.append(deltaE(expected, sampleLUT(lut, c)))
     }
     errors.sort()

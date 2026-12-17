@@ -2,7 +2,7 @@ import XCTest
 import CoreImage
 import UniformTypeIdentifiers
 import LooksEngine
-@testable import Looks_macOS
+@testable import Looks
 
 /// 三條「把東西交給 app」的入口，不靠真的拖放：直接呼叫拖放、開啟面板最後都會呼叫的函式。
 /// Finder 資料夾拖進來、色卡拖回來、`.cube` 匯入各一組。真人拖放（跨 app 的手勢）仍要真機驗。

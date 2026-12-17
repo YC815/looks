@@ -39,13 +39,27 @@ private func meanLuma(_ bytes: [UInt8]) -> Double {
 
 @Test func lookJSONRoundTrip() throws {
     var look = Look(name: "測試")
-    look.basic.exposure = 0.5
+    look.basic.vibrance = 0.5
     look.curves.luma = [CurvePoint(x: 0, y: 0), CurvePoint(x: 0.5, y: 0.6), CurvePoint(x: 1, y: 1)]
     look.mixer.blue.hue = -0.2
     look.masks = [MaskAdjustment(kind: .sky)]
     look.baseLUT = CubeLUT(size: 2, data: Array(repeating: 0.5, count: 24))
     let data = try LookFile.encode(look)
     #expect(try LookFile.decode(data) == look)
+}
+
+/// 舊檔裡的光線參數讀進來換算成亮度曲線：光線歸零，灰階上的效果不變。
+@Test func lookFileFoldsLightIntoCurve() throws {
+    var look = Look(name: "舊")
+    look.basic.exposure = 0.3; look.basic.blacks = 0.35; look.basic.contrast = 0.2; look.basic.vibrance = 0.3
+    let read = try LookFile.decode(LookFile.encode(look))
+    #expect(!read.hasLight && read.basic.vibrance == 0.3 && !read.curves.luma.isEmpty)
+    for k in 1..<20 {
+        let gray = PipelineColor.RGB(repeating: Float(k) / 20)
+        let a = PixelOps.compose(RenderPlan(correction: .neutral, look: look, application: LookApplication(), delta: nil).allPixelOps)(gray)
+        let c = PixelOps.compose(RenderPlan(correction: .neutral, look: read, application: LookApplication(), delta: nil).allPixelOps)(gray)
+        #expect(abs(PipelineColor.toOklab(a).x - PipelineColor.toOklab(c).x) < 0.01, "灰階 \(k)")
+    }
 }
 
 @Test func cubeParsesInlineLUT() throws {

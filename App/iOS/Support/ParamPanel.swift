@@ -84,6 +84,19 @@ struct ParamPanel: View {
 }
 
 extension Param {
+    /// 綁到這張照片第一段（光線）的一根滑桿；跟 app 自動給的值不同時算「已調整」。
+    @MainActor
+    static func photo(_ session: EditSession, _ path: WritableKeyPath<Correction, Double>, _ name: String, icon: String,
+                      scale: Double = 100, range: ClosedRange<Double> = -100...100, safe: ClosedRange<Double>? = nil,
+                      format: @escaping (Double) -> String = { String(Int($0.rounded())) }) -> Param {
+        Param(id: name, icon: icon, name: name,
+              modified: abs(session.photoCorrection[keyPath: path] - session.photoAuto[keyPath: path]) > 1e-9,
+              slider: {
+                  AnyView(PanelSlider(session: session, photo: path, scale: scale, range: range, name: name,
+                                      safe: safe, format: format))
+              })
+    }
+
     /// 綁到目前編輯中的 Look 的一根滑桿。
     @MainActor
     static func look(_ session: EditSession, _ path: WritableKeyPath<Look, Double>, _ name: String, icon: String,

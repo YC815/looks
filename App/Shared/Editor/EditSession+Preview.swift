@@ -22,7 +22,7 @@ extension EditSession {
             case .mixer: return .band(mixerBand.rawValue)
             case .wheels: return .zone(wheelZone, activeLook.grading.balance)
             case .masks:
-                return activeLook.masks.first { $0.kind == maskKind }.map { .mask($0) } ?? .none
+                return photoMasks.first { $0.kind == maskKind }.map { .mask($0) } ?? .none
             default: break
             }
         }
